@@ -73,7 +73,7 @@ export function ContinueOffer(p: Props) {
             {title}
           </T>
           <T v="caption" faint>
-            {p.floors} {t('floors').toLowerCase()} · {p.score.toLocaleString(t.locale)}
+            {t.floors(p.floors)} · {p.score.toLocaleString(t.locale)}
           </T>
         </View>
 

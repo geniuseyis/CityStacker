@@ -24,7 +24,7 @@ Oyun 13 yaş altı çocuklara yönelik değildir ve bilerek hiçbir çocuktan ve
 
 ## İletişim
 
-Sorular için: plumblinedestek@gmail.com
+Sorular için: citystackerdestek@hotmail.com
 
 ---
 
@@ -54,4 +54,4 @@ The game is not directed at children under 13 and does not knowingly collect dat
 
 ## Contact
 
-Questions: plumblinedestek@gmail.com
+Questions: citystackerdestek@hotmail.com

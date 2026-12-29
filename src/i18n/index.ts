@@ -21,7 +21,12 @@ export function useT() {
       if (vars) for (const k in vars) s = s.replace(`{${k}}`, String(vars[k]));
       return s;
     },
-    { lang: l, locale: l === 'tr' ? 'tr-TR' : 'en-US' }
+    {
+      lang: l,
+      locale: l === 'tr' ? 'tr-TR' : 'en-US',
+      floors: (n: number) =>
+        n === 1 ? d.oneFloor : d.nFloors.replace('{n}', n.toLocaleString(l === 'tr' ? 'tr-TR' : 'en-US')),
+    }
   );
 }
 
