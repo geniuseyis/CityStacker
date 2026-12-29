@@ -1,6 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
-import { StatusBar } from 'expo-status-bar';
 import { router } from 'expo-router';
 import { useMemo, useState, type ComponentProps } from 'react';
 import { FlatList, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
@@ -12,8 +11,9 @@ import { tapFeedback } from '@/services/feedback';
 import { todayKey } from '@/state/daily';
 import type { RunEntry } from '@/state/schema';
 import { useLook, useProgress } from '@/state/store';
-import { Button, IconButton, T } from '@/ui/components';
-import { leave } from '@/ui/nav';
+import { Button, T } from '@/ui/components';
+import { FocusBar } from '@/ui/FocusBar';
+import { useBarSpace } from '@/ui/GlassTabBar';
 import { color, font, radius, space } from '@/ui/tokens';
 
 const HERO_H = 180;
@@ -32,6 +32,7 @@ export default function Records() {
   const p = useProgress();
   const { theme } = useLook();
   const insets = useSafeAreaInsets();
+  const barSpace = useBarSpace();
   const [filter, setFilter] = useState<Filter>('all');
   const heroW = useWindowDimensions().width - space.lg * 2;
 
@@ -142,17 +143,16 @@ export default function Records() {
 
   return (
     <View style={[styles.root, { paddingTop: insets.top }]}>
-      <StatusBar style="dark" />
+      <FocusBar style="dark" />
       <View style={styles.top}>
         <T v="title">{t('records')}</T>
-        <IconButton icon="close" label={t('back')} size={38} onPress={leave} />
       </View>
 
       <FlatList
         data={runs}
         keyExtractor={(r, i) => `${r.ts}-${i}`}
         ListHeaderComponent={header}
-        contentContainerStyle={{ paddingHorizontal: space.lg, paddingBottom: insets.bottom + space.xxl, gap: space.sm }}
+        contentContainerStyle={{ paddingHorizontal: space.lg, paddingBottom: barSpace + space.lg, gap: space.sm }}
         showsVerticalScrollIndicator={false}
         ListEmptyComponent={
           <View style={styles.empty}>
@@ -169,7 +169,7 @@ export default function Records() {
               title={t('play')}
               icon="play"
               onPress={() =>
-                router.replace({ pathname: '/play', params: { mode: filter === 'daily' ? 'daily' : 'endless' } })
+                router.push({ pathname: '/play', params: { mode: filter === 'daily' ? 'daily' : 'endless' } })
               }
               style={{ backgroundColor: theme.accent, alignSelf: 'stretch', marginTop: space.sm }}
             />

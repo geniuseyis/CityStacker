@@ -1,8 +1,7 @@
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import Constants from 'expo-constants';
-import { StatusBar } from 'expo-status-bar';
 import { router, useFocusEffect } from 'expo-router';
-import { useCallback, useMemo, useRef, useState, type ComponentProps } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import { StyleSheet, View, useWindowDimensions } from 'react-native';
 import Animated, { FadeIn, FadeInDown, useReducedMotion } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -11,17 +10,19 @@ import { useT } from '@/i18n';
 import { GameCanvas } from '@/render/GameCanvas';
 import { storeAvailable } from '@/services/purchases';
 import { dailySeed, todayKey } from '@/state/daily';
-import { hasClaimable, useIsPro, useLook, useProgress, useSettings } from '@/state/store';
+import { useIsPro, useLook, useProgress, useSettings } from '@/state/store';
 import { Button, Pill, Press, T } from '@/ui/components';
+import { FocusBar } from '@/ui/FocusBar';
+import { useBarSpace } from '@/ui/GlassTabBar';
 import { color, font, radius, space } from '@/ui/tokens';
 import { WEATHER_ICON } from '@/ui/weather';
 
 type Mode = 'endless' | 'daily' | 'ghost';
-type IonName = ComponentProps<typeof Ionicons>['name'];
 
 export default function Home() {
   const t = useT();
   const insets = useSafeAreaInsets();
+  const barSpace = useBarSpace();
   const settings = useSettings();
   const progress = useProgress();
   const pro = useIsPro();
@@ -49,12 +50,11 @@ export default function Home() {
   const ghost = progress.ghosts[settings.difficulty];
   const fmt = (n: number) => n.toLocaleString(t.locale);
   const name = Constants.expoConfig?.name ?? 'CityStacker';
-  const badge = hasClaimable(progress);
   const canPlay = mode !== 'ghost' || !!ghost;
 
   return (
     <View style={styles.root}>
-      <StatusBar style="light" />
+      <FocusBar style="light" />
       {/* vitrin sahnesi ekranın üst kısmına sığar, alt panel kuleyi örtmez */}
       <GameCanvas
         game={game}
@@ -90,7 +90,7 @@ export default function Home() {
       </View>
 
       <View
-        style={[styles.bottom, { paddingBottom: insets.bottom + space.md }]}
+        style={[styles.bottom, { paddingBottom: barSpace }]}
         onLayout={(e) => setSheet(e.nativeEvent.layout.height)}
       >
         <Animated.View entering={FadeIn.duration(600)}>
@@ -147,13 +147,6 @@ export default function Home() {
             style={{ backgroundColor: theme.accent }}
           />
         </Animated.View>
-
-        <Animated.View entering={FadeInDown.delay(260).duration(500)} style={styles.dock}>
-          <DockItem icon="gift-outline" label={t('dockDaily')} badge={badge} onPress={() => router.push('/daily')} />
-          <DockItem icon="bag-handle-outline" label={t('dockShop')} onPress={() => router.push('/shop')} />
-          <DockItem icon="trophy-outline" label={t('dockRecords')} onPress={() => router.push('/records')} />
-          <DockItem icon="settings-outline" label={t('dockSettings')} onPress={() => router.push('/settings')} />
-        </Animated.View>
       </View>
     </View>
   );
@@ -189,30 +182,6 @@ function ModeCard({
       </T>
       <T v="caption" muted numberOfLines={2} style={{ fontSize: 11, lineHeight: 15 }}>
         {sub}
-      </T>
-    </Press>
-  );
-}
-
-function DockItem({
-  icon,
-  label,
-  onPress,
-  badge,
-}: {
-  icon: IonName;
-  label: string;
-  onPress: () => void;
-  badge?: boolean;
-}) {
-  return (
-    <Press label={label} onPress={onPress} style={styles.dockItem}>
-      <View>
-        <Ionicons name={icon} size={22} color={color.text} />
-        {badge && <View style={styles.dot} />}
-      </View>
-      <T v="caption" muted style={{ fontSize: 11 }}>
-        {label}
       </T>
     </Press>
   );
@@ -280,22 +249,5 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     backgroundColor: color.surfaceStrong,
     marginBottom: 6,
-  },
-  dock: {
-    flexDirection: 'row',
-    justifyContent: 'space-around',
-    paddingTop: space.xs,
-  },
-  dockItem: { alignItems: 'center', gap: 4, paddingVertical: 6, paddingHorizontal: space.md },
-  dot: {
-    position: 'absolute',
-    top: -2,
-    right: -4,
-    width: 9,
-    height: 9,
-    borderRadius: 5,
-    backgroundColor: color.danger,
-    borderWidth: 1.5,
-    borderColor: color.bg,
   },
 });

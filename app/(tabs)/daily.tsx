@@ -1,6 +1,5 @@
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
-import { StatusBar } from 'expo-status-bar';
 import { useState, type ComponentProps } from 'react';
 import { Alert, ScrollView, StyleSheet, View } from 'react-native';
 import Animated, { FadeInDown, ZoomIn } from 'react-native-reanimated';
@@ -24,8 +23,9 @@ import {
   useLook,
   useProgress,
 } from '@/state/store';
-import { Button, Coin, IconButton, Press, T } from '@/ui/components';
-import { leave } from '@/ui/nav';
+import { Button, Coin, Press, T } from '@/ui/components';
+import { FocusBar } from '@/ui/FocusBar';
+import { useBarSpace } from '@/ui/GlassTabBar';
 import { color, font, radius, space } from '@/ui/tokens';
 
 type MciName = ComponentProps<typeof MaterialCommunityIcons>['name'];
@@ -44,6 +44,7 @@ const MISSION_ICON: Record<MissionKind, MciName> = {
 export default function Daily() {
   const t = useT();
   const insets = useSafeAreaInsets();
+  const barSpace = useBarSpace();
   const p = useProgress();
   const pro = useIsPro();
   const { theme } = useLook();
@@ -75,14 +76,13 @@ export default function Daily() {
 
   return (
     <View style={[styles.root, { paddingTop: insets.top }]}>
-      <StatusBar style="dark" />
+      <FocusBar style="dark" />
       <View style={styles.header}>
         <T v="title">{t('dailyTitle')}</T>
-        <IconButton icon="close" label={t('back')} size={38} onPress={leave} />
       </View>
 
       <ScrollView
-        contentContainerStyle={{ padding: space.lg, paddingBottom: insets.bottom + space.xxl, gap: space.lg }}
+        contentContainerStyle={{ padding: space.lg, paddingBottom: barSpace + space.lg, gap: space.lg }}
         showsVerticalScrollIndicator={false}
       >
         {/* giriş serisi */}
@@ -275,7 +275,7 @@ export default function Daily() {
       </ScrollView>
 
       {toast && (
-        <Animated.View entering={ZoomIn.springify()} style={[styles.toast, { bottom: insets.bottom + space.xl }]}>
+        <Animated.View entering={ZoomIn.springify()} style={[styles.toast, { bottom: barSpace }]}>
           <Coin size={18} />
           <T v="heading" style={{ fontSize: 15 }}>
             {toast}

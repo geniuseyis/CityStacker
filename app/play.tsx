@@ -541,7 +541,7 @@ export default function Play() {
             onBuy={() => doContinue('token')}
             onFree={() => doContinue('free')}
             onAd={() => doContinue('ad')}
-            onShop={() => router.push('/shop')}
+            onShop={() => router.push('/store')}
             onDecline={toResults}
           />
         </Animated.View>

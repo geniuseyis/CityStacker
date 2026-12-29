@@ -1,7 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
-import { StatusBar } from 'expo-status-bar';
-import { router, useLocalSearchParams } from 'expo-router';
+import { router, useLocalSearchParams, usePathname } from 'expo-router';
 import { useState } from 'react';
 import { ActivityIndicator, Alert, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import Animated, { FadeIn, FadeInDown, ZoomIn } from 'react-native-reanimated';
@@ -34,6 +33,8 @@ import {
 } from '@/state/store';
 import { Coin, IconButton, Press, Segmented, T } from '@/ui/components';
 import { leave } from '@/ui/nav';
+import { FocusBar } from '@/ui/FocusBar';
+import { useBarSpace } from '@/ui/GlassTabBar';
 import { color, font, radius, space } from '@/ui/tokens';
 
 type Tab = 'tokens' | 'style';
@@ -41,6 +42,9 @@ type Tab = 'tokens' | 'style';
 export default function Shop() {
   const t = useT();
   const insets = useSafeAreaInsets();
+  const modal = usePathname() === '/store'; // oyun içinden açılan pencere
+  const barSpace = useBarSpace();
+  const bottom = modal ? insets.bottom + space.xl : barSpace;
   const { tab: initial } = useLocalSearchParams<{ tab?: string }>();
   const p = useProgress();
   const pro = useIsPro();
@@ -104,7 +108,7 @@ export default function Shop() {
 
   return (
     <View style={[styles.root, { paddingTop: insets.top }]}>
-      <StatusBar style="dark" />
+      <FocusBar style="dark" />
       <View style={styles.header}>
         <View style={{ gap: 2 }}>
           <T v="title">{t('dockShop')}</T>
@@ -121,7 +125,7 @@ export default function Shop() {
             </T>
           </Press>
         </View>
-        <IconButton icon="close" label={t('back')} size={38} onPress={leave} />
+        {modal && <IconButton icon="close" label={t('back')} size={38} onPress={leave} />}
       </View>
 
       {selling && (
@@ -138,7 +142,7 @@ export default function Shop() {
       )}
 
       <ScrollView
-        contentContainerStyle={{ padding: space.lg, paddingBottom: insets.bottom + space.xxl, gap: space.lg }}
+        contentContainerStyle={{ padding: space.lg, paddingBottom: bottom + space.lg, gap: space.lg }}
         showsVerticalScrollIndicator={false}
       >
         {tab === 'tokens' ? (
@@ -332,7 +336,7 @@ export default function Shop() {
       </ScrollView>
 
       {toast && (
-        <Animated.View entering={ZoomIn.springify()} style={[styles.toast, { bottom: insets.bottom + space.xl }]}>
+        <Animated.View entering={ZoomIn.springify()} style={[styles.toast, { bottom }]}>
           <Coin size={18} />
           <T v="heading" style={{ fontSize: 15 }}>
             {toast}
