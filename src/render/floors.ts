@@ -16,7 +16,7 @@ type Pal = BlockPalette;
 const PALETTES: Record<string, Pal[]> = {
   glass: [
     { face: '#7CC4DE', faceLow: '#3F86AE', side: '#2B5F80', slab: '#D9F1FA' },
-    { face: '#8FA8E6', faceLow: '#4E68B8', side: '#36488A', slab: '#E1E8FB' },
+    { face: '#86B4D6', faceLow: '#497DA5', side: '#335B7A', slab: '#E1EEF7' },
     { face: '#7FD3C0', faceLow: '#3C9C88', side: '#2A7062', slab: '#D7F4EC' },
     { face: '#B9C7D9', faceLow: '#7489A6', side: '#55667F', slab: '#EEF2F8' },
   ],
@@ -33,9 +33,9 @@ const PALETTES: Record<string, Pal[]> = {
     { face: '#A77452', faceLow: '#875A3C', side: '#62402A', slab: '#E6D6BF' },
   ],
   neon: [
-    { face: '#1B1430', faceLow: '#120D22', side: '#0A0715', slab: '#FF3CAC' },
-    { face: '#121C33', faceLow: '#0C1324', side: '#060B16', slab: '#00F0FF' },
-    { face: '#1D1230', faceLow: '#140C22', side: '#0B0616', slab: '#B26BFF' },
+    { face: '#1A1F24', faceLow: '#11161A', side: '#0A0D10', slab: '#FF5A4F' },
+    { face: '#151C22', faceLow: '#0E1418', side: '#070B0E', slab: '#22D3FF' },
+    { face: '#1E1C16', faceLow: '#15130E', side: '#0C0B08', slab: '#FFB81F' },
     { face: '#10241E', faceLow: '#0B1914', side: '#06100C', slab: '#3DFFB0' },
   ],
   copper: [

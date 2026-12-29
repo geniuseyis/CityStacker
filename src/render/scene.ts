@@ -233,6 +233,7 @@ export class Scene {
     // ufuk rengine yakın, ince yatay bulut şeritleri (stratus). Yuvarlak top
     // bulutlar bu gökyüzünde leke gibi duruyordu.
     const tint = mix(this.theme.skyLow[1], '#FFFFFF', 0.45);
+    const haze = this.theme.stars ? 0.13 : 0.5; // gündüz bulutlar belirgin
     return record(
       VIEW_W + SPAN * 2,
       4000,
@@ -251,7 +252,7 @@ export class Scene {
               Skia.Shader.MakeRadialGradient(
                 vec(0, 0),
                 1,
-                [C(alpha(tint, 0.13)), C(alpha(tint, 0))],
+                [C(alpha(tint, haze)), C(alpha(tint, 0))],
                 null,
                 TileMode.Clamp
               )
@@ -426,7 +427,7 @@ export class Scene {
 
     // fırtına: gök kararır
     if (s.weather === 'storm') {
-      p.setColor(C('#0A0C1C'));
+      p.setColor(C('#0E161D'));
       p.setAlphaf(0.38);
       c.drawRect(R(0, 0, width, height), p);
       p.setAlphaf(1);
@@ -438,7 +439,7 @@ export class Scene {
 
     // yıldızlar: yükseldikçe belirir
     if (t.stars) {
-      const vis = smooth(0.25, 0.75, alt) + (t.key === 'night' || t.key === 'neon' ? 0.6 : 0);
+      const vis = smooth(0.25, 0.75, alt) + (t.key === 'night' ? 0.6 : 0);
       if (vis > 0.01) {
         p.setColor(C('#FFFFFF'));
         for (const st of this.stars) {
@@ -535,7 +536,7 @@ export class Scene {
 
     // fırtına: arka plan ve zemin de kararır (kule hariç)
     if (s.weather === 'storm') {
-      p.setColor(C('#0A0C1C'));
+      p.setColor(C('#0E161D'));
       p.setAlphaf(0.3);
       c.drawRect(R(-this.span, -400, VIEW_W + this.span * 2, VIEW_H + 800 + below), p);
       p.setAlphaf(1);
@@ -846,7 +847,7 @@ export class Scene {
     const y = GROUND_Y - (n + 1) * BLOCK + s.camY;
     const a = Math.abs(d);
     const tol = DIFFICULTY[s.difficulty].tol;
-    const col = n === 0 || a <= PERFECT_TOL * tol ? '#7CF3D4' : a <= BLOCK / 2 ? '#FFFFFF' : '#FF5D6C';
+    const col = n === 0 || a <= PERFECT_TOL * tol ? '#1F9D45' : a <= BLOCK / 2 ? '#FFFFFF' : '#FF3B30';
     const st = this.stroke;
     st.setColor(C(col));
     st.setAlphaf(0.75);

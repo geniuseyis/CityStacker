@@ -63,7 +63,7 @@ export const DEFAULT_SETTINGS: Settings = {
   music: true,
   haptics: true,
   difficulty: 'normal',
-  theme: 'dusk',
+  theme: 'day',
   skin: 'classic',
   crane: 'theme',
   lang: null,
