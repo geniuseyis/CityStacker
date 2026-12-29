@@ -50,7 +50,7 @@ describe('yazi kontrasti', () => {
   });
 
   it('uyari ve basari yazilari beyaz ustunde okunur', () => {
-    for (const c of [color.danger, color.success, color.accent])
+    for (const c of [color.danger, color.success, color.accent, color.goldText])
       expect(contrast(parse(c).rgb, card)).toBeGreaterThanOrEqual(4.5);
   });
 });

@@ -80,7 +80,7 @@ iPhone için bir kule oyunu.
 | **Hava** | Açık · Rüzgârlı ×1,2 · Fırtına ×1,5 (esinti, yağmur, şimşek) · Sisli ×1,15 |
 | **Haklar** | 3 kalple başlanır; bitince jetonla devam (1, 2, 3… jeton, oyun başına en fazla 5) · yanlışlıkla basmaya karşı korumalı |
 | **Günlük** | 7 günlük giriş serisi (2 → 12 jeton) · her gün 3 görev |
-| **Mağaza** | 7 kat stili · 5 vinç rengi · başlangıç paketi · jeton paketleri · fiyatlar App Store'dan yerel para biriminde |
+| **Mağaza** | 7 kat stili · 5 vinç rengi, almadan önce kulende denenir · başlangıç paketi · jeton paketleri · fiyatlar App Store'dan yerel para biriminde |
 | **CityStacker Pro** | Aylık, yıllık ya da ömür boyu · her oyunda 1 ücretsiz hak · her hafta 10 jeton · tüm gökyüzleri ve altın kat stili |
 | **Paylaşım** | Oyun sonunda 1080 × 1920 kule kartı, cihazda çizilir |
 | **Görünüm** | 4 gökyüzü teması (kat rekoruyla açılır) · yükseldikçe değişen gökyüzü · parallax şehir · parçacıklar · yıkılma animasyonu |

@@ -10,6 +10,12 @@ export function tapFeedback() {
   if (getSettings().haptics) swallow(Haptics.selectionAsync());
 }
 
+// mağazadan yeni bir şey alınınca
+export function rewardFeedback() {
+  playSfx('perfect');
+  if (getSettings().haptics) swallow(Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success));
+}
+
 // oyun olaylarına ses + titreşim
 export function gameFeedback(ev: GameEvent) {
   const h = getSettings().haptics;

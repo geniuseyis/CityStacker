@@ -1,18 +1,29 @@
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
-import { router, useLocalSearchParams, usePathname } from 'expo-router';
-import { useState } from 'react';
-import { ActivityIndicator, Alert, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
-import Animated, { FadeIn, FadeInDown, ZoomIn } from 'react-native-reanimated';
+import { router, usePathname } from 'expo-router';
+import { useRef, useState, type ComponentProps, type ReactNode } from 'react';
+import {
+  ActivityIndicator,
+  Alert,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  View,
+  useWindowDimensions,
+  type ScrollViewInstance,
+} from 'react-native';
+import Animated, { ZoomIn, useReducedMotion } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useT } from '@/i18n';
-import { ThemePreview } from '@/render/ThemePreview';
+import { ProArt, StyleScene, StyleShelf, StyleTile } from '@/render/ShopArt';
 import { adsAvailable, rewardedReady, showRewarded } from '@/services/ads';
+import { rewardFeedback, tapFeedback } from '@/services/feedback';
 import { buy, restorePurchases, useShop } from '@/services/purchases';
+import { CRANES, SKINS, offerFor, skinByKey, type CraneColor, type Skin } from '@/state/cosmetics';
 import { STARTER_ID, STARTER_TOKENS } from '@/state/receipts';
-import { CRANES, SKINS, type CraneColor, type Skin } from '@/state/cosmetics';
 import {
   AD_TOKENS,
+  PRO_GIFT,
   adTokensLeft,
   buyCosmetic,
   grantAdTokens,
@@ -21,31 +32,49 @@ import {
   useIsPro,
   useLook,
   useProgress,
+  useSettings,
 } from '@/state/store';
-import { Coin, IconButton, Press, Segmented, T } from '@/ui/components';
-import { leave } from '@/ui/nav';
+import { Coin, IconButton, Press, T } from '@/ui/components';
 import { FocusBar } from '@/ui/FocusBar';
 import { useBarSpace } from '@/ui/GlassTabBar';
+import { leave } from '@/ui/nav';
 import { color, font, radius, space } from '@/ui/tokens';
 
-type Tab = 'tokens' | 'style';
+type IconName = ComponentProps<typeof Ionicons>['name'];
+type Item = Skin | CraneColor;
+
+const isCrane = (x: Item): x is CraneColor => 'color' in x;
+const wear = (x: Item) => updateSettings(isCrane(x) ? { crane: x.key } : { skin: x.key });
+
+const TILE_W = 88;
+const TILE_H = 96;
+const TILE_R = 16;
+const TILE_GAP = 6;
+const RING = 5; // seçim halkası ve içindeki boşluk
+const PRO_ART = 132;
 
 export default function Shop() {
   const t = useT();
   const insets = useSafeAreaInsets();
+  const { width, height } = useWindowDimensions();
   const modal = usePathname() === '/store'; // oyun içinden açılan pencere
   const barSpace = useBarSpace();
   const bottom = modal ? insets.bottom + space.xl : barSpace;
-  const { tab: initial } = useLocalSearchParams<{ tab?: string }>();
   const p = useProgress();
   const pro = useIsPro();
   const look = useLook();
-  const theme = look.theme;
-  // satın alma yokken sadece görünüm sekmesi kalır
+  const { theme } = look;
+  const systemCalm = useReducedMotion();
+  const calm = useSettings().reducedMotion || systemCalm;
   const shop = useShop();
-  const selling = shop.open;
-  const [picked, setTab] = useState<Tab>(initial === 'style' ? 'style' : 'tokens');
-  const tab = selling ? picked : 'style';
+  const scroll = useRef<ScrollViewInstance>(null);
+  const packsY = useRef(0);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
+  const adsLeft = adTokensLeft(p);
+  const cardW = width - space.lg * 2;
+
+  // satılmayan ürünün stili rafa konmaz
   const skins = SKINS.filter(
     (sk) =>
       owns(p, sk) ||
@@ -53,21 +82,29 @@ export default function Shop() {
       ('pro' in sk.unlock && shop.plans.length > 0) ||
       ('starter' in sk.unlock && shop.starter)
   );
-  const [busy, setBusy] = useState<string | null>(null);
-  const [toast, setToast] = useState<string | null>(null);
-  const adsLeft = adTokensLeft(p);
+
+  // Son dokunulan ürün. Sahip olunan hemen giyilir, olunmayan yalnızca sahnede denenir.
+  const [pickedId, setPickedId] = useState<string | null>(null);
+  const item: Item = [...skins, ...CRANES].find((x) => x.id === pickedId) ?? skinByKey(look.skin);
+  const inUse = isCrane(item) ? look.crane.key === item.key : look.skin === item.key;
+  const offer = offerFor(item, owns(p, item), inUse, p.tokens);
+  const skin = isCrane(item) ? look.skin : item.key;
+  const crane = isCrane(item) ? item : look.crane;
+
+  const skinName = (sk: Skin) => t(`skin.${sk.key}` as 'skin.classic');
+  const craneName = (cr: CraneColor) => {
+    const name = t(`crane.${cr.key}` as 'crane.red');
+    return cr.color ? t('craneNamed', { name }) : name;
+  };
+
+  const pick = (x: Item) => {
+    setPickedId(x.id);
+    if (owns(p, x)) wear(x);
+  };
 
   const flash = (msg: string) => {
     setToast(msg);
     setTimeout(() => setToast(null), 1700);
-  };
-
-  const fail = (reason: string) => {
-    if (reason === 'cancelled') return;
-    Alert.alert(
-      t('dockShop'),
-      t(reason === 'pending' ? 'purchasePending' : reason === 'unavailable' ? 'purchaseUnavailable' : 'purchaseFailed')
-    );
   };
 
   const purchase = async (id: string, tokens: number) => {
@@ -75,8 +112,34 @@ export default function Shop() {
     setBusy(id);
     const r = await buy(id);
     setBusy(null);
-    if (r.ok) flash(t('tokensAdded', { n: tokens }));
-    else fail(r.reason);
+    if (r.ok) {
+      rewardFeedback();
+      flash(t('tokensAdded', { n: tokens }));
+      // paketteki stil denenirken alındıysa kulede kalsın
+      if (id === STARTER_ID && 'starter' in item.unlock) wear(item);
+    } else if (r.reason !== 'cancelled') {
+      Alert.alert(
+        t('dockShop'),
+        t(
+          r.reason === 'pending'
+            ? 'purchasePending'
+            : r.reason === 'unavailable'
+              ? 'purchaseUnavailable'
+              : 'purchaseFailed'
+        )
+      );
+    }
+  };
+
+  const spend = () => {
+    if (!buyCosmetic(item)) return;
+    wear(item);
+    rewardFeedback();
+  };
+
+  const findTokens = () => {
+    if (shop.packs.length > 0) scroll.current?.scrollTo({ y: packsY.current, animated: !calm });
+    else router.push('/daily');
   };
 
   const watchAd = async () => {
@@ -99,228 +162,296 @@ export default function Shop() {
     Alert.alert(t('restore'), r.ok ? (r.restored ? t('thanks') : t('restoredNone')) : t('purchaseUnavailable'));
   };
 
+  const price = 'tokens' in item.unlock ? item.unlock.tokens : 0;
+  const status = {
+    inUse: t('inUse'),
+    use: t('tapToUse'),
+    buy: t('previewing'),
+    short: t('notEnough', { n: price - p.tokens }),
+    pro: t('withPro'),
+    starter: t('inStarter'),
+  }[offer];
+
+  const action = {
+    inUse: <Ionicons name="checkmark-circle" size={28} color={theme.accent} />,
+    use: <Capsule title={t('use')} tint={theme.accent} onPress={() => wear(item)} />,
+    buy: <Capsule title={t('buyFor', { n: price })} tint={theme.accent} onPress={spend} />,
+    short: <Capsule title={t(shop.packs.length > 0 ? 'getTokens' : 'earnTokens')} onPress={findTokens} />,
+    pro: <Capsule title={t('proCta')} icon="diamond" gold onPress={() => router.push('/pro')} />,
+    starter: (
+      <Capsule
+        title={shop.price(STARTER_ID)}
+        label={`${t('starterTitle')}, ${shop.price(STARTER_ID)}`}
+        tint={theme.accent}
+        busy={busy === STARTER_ID}
+        onPress={() => purchase(STARTER_ID, STARTER_TOKENS)}
+      />
+    ),
+  }[offer];
+
+  const lead = shop.plans.find((x) => x.plan === 'monthly') ?? shop.plans[0];
+  const leadPrice = lead && shop.price(lead.id) + (lead.plan === 'lifetime' ? '' : t(`unit.${lead.plan}`));
+  const perks: { icon: IconName; text: string }[] = [
+    { icon: 'heart', text: t('perkFreeLife') },
+    { icon: 'gift', text: t('perkWeekly', { n: PRO_GIFT }) },
+    { icon: 'partly-sunny', text: t('perkSkies') },
+    { icon: 'business', text: t('perkGold') },
+  ];
+
+  const packs = shop.packs.length > 0 && (
+    <View key="packs" style={styles.section} onLayout={(e) => (packsY.current = e.nativeEvent.layout.y)}>
+      <View style={{ paddingHorizontal: space.lg, gap: space.xs }}>
+        <T v="heading" accessibilityRole="header">
+          {t('shopTitle')}
+        </T>
+        <T v="caption" muted style={{ lineHeight: 18 }}>
+          {t('shopHint')}
+        </T>
+      </View>
+      <View style={styles.grid}>
+        {shop.packs.map((pack, i) => (
+          <Press
+            key={pack.id}
+            label={`${pack.tokens} ${t('tokens')}, ${shop.price(pack.id)}`}
+            onPress={() => purchase(pack.id, pack.tokens)}
+            style={styles.pack}
+          >
+            <CoinStack count={Math.min(4, 1 + i)} />
+            <T style={styles.amount}>{pack.tokens}</T>
+            <T v="caption" faint>
+              {pack.bonus ? t('bonusPct', { n: pack.bonus }) : t('tokens')}
+            </T>
+            <View style={[styles.packPrice, { backgroundColor: theme.accent }]}>
+              {busy === pack.id ? (
+                <ActivityIndicator color={color.accentInk} size="small" />
+              ) : (
+                <T v="heading" style={styles.packPriceText}>
+                  {shop.price(pack.id)}
+                </T>
+              )}
+            </View>
+          </Press>
+        ))}
+      </View>
+    </View>
+  );
+
   return (
     <View style={[styles.root, { paddingTop: insets.top }]}>
       <FocusBar style="dark" />
       <View style={styles.header}>
-        <View style={{ gap: 2 }}>
-          <T v="title">{t('dockShop')}</T>
-          <Press
-            label={`${t('balance')} ${p.tokens}`}
-            onPress={() => setTab('tokens')}
-            disabled={!selling}
-            hitSlop={8}
-            style={[styles.balance, !selling && { opacity: 1 }]}
-          >
-            <Coin size={16} />
-            <T v="heading" style={{ fontVariant: ['tabular-nums'] }}>
-              {p.tokens.toLocaleString(t.locale)}
-            </T>
-          </Press>
+        <T v="title" accessibilityRole="header" style={{ flex: 1 }}>
+          {t('dockShop')}
+        </T>
+        <View style={styles.balance} accessible accessibilityLabel={`${t('balance')}: ${p.tokens} ${t('tokens')}`}>
+          <Coin size={18} />
+          <T v="heading" style={{ fontVariant: ['tabular-nums'] }}>
+            {p.tokens.toLocaleString(t.locale)}
+          </T>
         </View>
         {modal && <IconButton icon="close" label={t('back')} size={38} onPress={leave} />}
       </View>
 
-      {selling && (
-        <View style={{ paddingHorizontal: space.lg, paddingTop: space.md }}>
-          <Segmented<Tab>
-            value={tab}
-            onChange={setTab}
-            options={[
-              { key: 'tokens', label: t(shop.packs.length > 0 ? 'tabTokens' : 'tabPro') },
-              { key: 'style', label: t('tabStyle') },
-            ]}
-          />
-        </View>
-      )}
+      <View style={{ flex: 1 }}>
+        <ScrollView
+          ref={scroll}
+          contentContainerStyle={{ paddingTop: space.md, paddingBottom: bottom + space.lg, gap: space.xl }}
+          showsVerticalScrollIndicator={false}
+        >
+          {/* oyunun içinden jeton için gelindi, paketler önce */}
+          {modal && packs}
 
-      <ScrollView
-        contentContainerStyle={{ padding: space.lg, paddingBottom: bottom + space.lg, gap: space.lg }}
-        showsVerticalScrollIndicator={false}
-      >
-        {tab === 'tokens' ? (
-          <Animated.View key="tokens" entering={FadeIn.duration(200)} style={{ gap: space.lg }}>
-            {shop.packs.length > 0 && (
-              <T v="body" muted style={{ fontSize: 14, lineHeight: 20 }}>
-                {t('shopHint')}
-              </T>
-            )}
-
-            {shop.starter && !p.starter && (
-              <Press
-                label={t('starterTitle')}
-                onPress={() => purchase(STARTER_ID, STARTER_TOKENS)}
-                style={styles.starter}
-              >
-                <LinearGradient
-                  colors={['#FFF1E6', '#FFE0CB']}
-                  start={{ x: 0, y: 0 }}
-                  end={{ x: 1, y: 1 }}
-                  style={StyleSheet.absoluteFill}
-                />
-                <View style={styles.starterArt}>
-                  <ThemePreview theme={theme} width={86} height={100} floors={3} skin="copper" />
-                </View>
-                <View style={{ flex: 1, gap: 4 }}>
-                  <T v="heading">{t('starterTitle')}</T>
-                  <T v="caption" muted style={{ lineHeight: 16 }}>
-                    {t('starterSub', { n: STARTER_TOKENS })}
+          <View style={{ gap: space.lg }}>
+            <View style={[styles.card, styles.inset]}>
+              <StyleScene
+                theme={theme}
+                skin={skin}
+                crane={crane}
+                width={cardW}
+                height={Math.round(Math.max(172, Math.min(232, height * 0.25)))}
+                calm={calm}
+              />
+              <View style={styles.action}>
+                <View style={{ flex: 1 }}>
+                  <T v="heading" numberOfLines={1}>
+                    {isCrane(item) ? craneName(item) : skinName(item)}
                   </T>
-                  <View style={[styles.price, styles.priceSmall, { backgroundColor: '#A9501B' }]}>
-                    {busy === STARTER_ID ? (
-                      <ActivityIndicator color={color.accentInk} size="small" />
-                    ) : (
-                      <T v="heading" style={styles.priceText}>
-                        {shop.price(STARTER_ID)}
-                      </T>
+                  <T v="caption" muted numberOfLines={1}>
+                    {status}
+                  </T>
+                </View>
+                {action}
+              </View>
+            </View>
+
+            <View style={{ gap: space.sm }}>
+              <T v="heading" accessibilityRole="header" style={styles.railTitle}>
+                {t('skinsTitle')}
+              </T>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.rail}>
+                <View style={styles.shelf} pointerEvents="none">
+                  <StyleShelf
+                    theme={theme}
+                    skins={skins.map((sk) => sk.key)}
+                    width={TILE_W}
+                    height={TILE_H}
+                    gap={RING * 2 + TILE_GAP}
+                    round={TILE_R}
+                  />
+                </View>
+                {skins.map((sk) => {
+                  const o = offerFor(sk, owns(p, sk), look.skin === sk.key, p.tokens);
+                  return (
+                    <SkinTile
+                      key={sk.id}
+                      skin={sk}
+                      name={skinName(sk)}
+                      accent={theme.accent}
+                      on={skin === sk.key}
+                      worn={o === 'inUse'}
+                      owned={o === 'inUse' || o === 'use'}
+                      onPress={() => pick(sk)}
+                    />
+                  );
+                })}
+              </ScrollView>
+            </View>
+
+            <View style={[styles.card, styles.inset, styles.cranes]}>
+              <T
+                v="heading"
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                minimumFontScale={0.75}
+                style={{ flex: 1, marginRight: space.sm }}
+              >
+                {t('cranesTitle')}
+              </T>
+              {CRANES.map((cr) => {
+                const owned = owns(p, cr);
+                const cost = 'tokens' in cr.unlock ? cr.unlock.tokens : 0;
+                return (
+                  <Press
+                    key={cr.id}
+                    label={owned ? craneName(cr) : `${craneName(cr)}, ${cost} ${t('tokens')}`}
+                    selected={look.crane.key === cr.key}
+                    hitSlop={3}
+                    onPress={() => pick(cr)}
+                    style={[styles.swatchRing, crane.key === cr.key && { borderColor: theme.accent }]}
+                  >
+                    <View style={[styles.swatch, { backgroundColor: cr.color ?? theme.crane }]} />
+                    {!owned && (
+                      <View style={styles.swatchCoin}>
+                        <Coin size={13} />
+                      </View>
                     )}
+                  </Press>
+                );
+              })}
+            </View>
+          </View>
+
+          {pro ? (
+            <LinkRow icon="diamond" title={t('pro')} sub={t('proActive')} gold onPress={() => router.push('/pro')} />
+          ) : lead ? (
+            <Press
+              label={[t('pro'), ...perks.map((x) => x.text), leadPrice, t('proCta')].join(', ')}
+              onPress={() => router.push('/pro')}
+              style={[styles.card, styles.inset]}
+            >
+              <ProArt width={cardW} height={PRO_ART} />
+              <View style={styles.proBody}>
+                <T v="heading" style={styles.proTitle}>
+                  {t('pro')}
+                </T>
+                <View style={{ gap: 10 }}>
+                  {perks.map((x) => (
+                    <Perk key={x.icon} {...x} />
+                  ))}
+                </View>
+                <View style={styles.proFoot}>
+                  <View style={{ flex: 1 }}>
+                    <T v="heading" style={{ fontVariant: ['tabular-nums'] }}>
+                      {leadPrice}
+                    </T>
+                    <T v="caption" muted>
+                      {t(lead.plan === 'lifetime' ? 'per.lifetime' : 'cancelAnytime')}
+                    </T>
+                  </View>
+                  <View style={[styles.capsule, styles.capsuleBig, { backgroundColor: color.gold }]}>
+                    <T v="heading" style={{ color: color.goldInk, fontWeight: font.bold }}>
+                      {t('proCta')}
+                    </T>
                   </View>
                 </View>
-              </Press>
-            )}
-
-            {adsAvailable() && (
-              <View style={styles.adRow}>
-                <View style={[styles.adIcon]}>
-                  <Ionicons name="play" size={18} color="#B27700" />
-                </View>
-                <View style={{ flex: 1 }}>
-                  <T v="heading" style={{ fontSize: 15 }}>
-                    {t('watchForTokens', { n: AD_TOKENS })}
-                  </T>
-                  <T v="caption" faint>
-                    {adsLeft > 0 ? t('adsLeftToday', { n: adsLeft }) : t('comeBackTomorrow')}
-                  </T>
-                </View>
-                <Press
-                  label={t('freeTokens')}
-                  disabled={adsLeft <= 0}
-                  hitSlop={6}
-                  onPress={watchAd}
-                  style={[styles.adBtn, { backgroundColor: theme.accent }]}
-                >
-                  {busy === 'ad' ? (
-                    <ActivityIndicator color={color.accentInk} size="small" />
-                  ) : (
-                    <T v="caption" style={{ color: color.accentInk, fontWeight: font.bold }}>
-                      {t('freeTokens')}
-                    </T>
-                  )}
-                </Press>
               </View>
-            )}
-
-            <View style={styles.grid}>
-              {shop.packs.map((pack, i) => (
-                <Animated.View key={pack.id} entering={FadeInDown.delay(i * 60).duration(320)} style={styles.cell}>
-                  <Press
-                    label={`${pack.tokens} ${t('tokens')}, ${shop.price(pack.id)}`}
-                    onPress={() => purchase(pack.id, pack.tokens)}
-                    style={styles.pack}
-                  >
-                    <CoinStack count={Math.min(4, 1 + i)} />
-                    <T style={styles.amount}>{pack.tokens}</T>
-                    <T v="caption" faint>
-                      {pack.bonus ? `${t('bonusPct', { n: pack.bonus })} · ` : ''}
-                      {t('tokens')}
-                    </T>
-                    <View style={[styles.price, { backgroundColor: theme.accent }]}>
-                      {busy === pack.id ? (
-                        <ActivityIndicator color={color.accentInk} size="small" />
-                      ) : (
-                        <T v="heading" style={styles.priceText}>
-                          {shop.price(pack.id)}
-                        </T>
-                      )}
-                    </View>
-                  </Press>
-                </Animated.View>
-              ))}
-            </View>
-
-            {!pro && shop.plans.length > 0 && (
-              <Press label={t('pro')} onPress={() => router.push('/pro')} style={styles.proBanner}>
-                <LinearGradient
-                  colors={['#FFF6DE', '#FFE9B3']}
-                  start={{ x: 0, y: 0 }}
-                  end={{ x: 1, y: 1 }}
-                  style={StyleSheet.absoluteFill}
-                />
-                <View style={styles.crown}>
-                  <Ionicons name="diamond" size={18} color={color.goldInk} />
-                </View>
-                <View style={{ flex: 1 }}>
-                  <T v="heading">{t('pro')}</T>
-                  <T v="caption" muted>
-                    {t('proBanner')}
-                  </T>
-                </View>
-                <Ionicons name="chevron-forward" size={18} color={color.textMuted} />
-              </Press>
-            )}
-
-            <Press label={t('restore')} onPress={restore} hitSlop={8} style={styles.restore}>
-              <T v="caption" muted style={{ fontWeight: font.semibold }}>
-                {t('restore')}
-              </T>
             </Press>
-            <T v="caption" faint style={{ textAlign: 'center' }}>
-              {t('storeNote')} {(shop.packs.length > 0 || shop.starter) && t('tokenNote')}
-            </T>
-          </Animated.View>
-        ) : (
-          <Animated.View key="style" entering={FadeIn.duration(200)} style={{ gap: space.lg }}>
-            {!selling && (
-              <T v="body" muted style={{ fontSize: 14, lineHeight: 20 }}>
-                {t('earnHint')}
-              </T>
-            )}
-            <T v="label" faint>
-              {t('skinsTitle')}
-            </T>
-            <View style={styles.grid}>
-              {skins.map((sk, i) => (
-                <Animated.View key={sk.id} entering={FadeInDown.delay(i * 40).duration(300)} style={styles.cell}>
-                  <SkinCard
-                    skin={sk}
-                    owned={owns(p, sk)}
-                    inUse={look.skin === sk.key}
-                    tokens={p.tokens}
-                    onUse={() => updateSettings({ skin: sk.key })}
-                    onBuy={() => {
-                      if (buyCosmetic(sk)) updateSettings({ skin: sk.key });
-                      else Alert.alert(t('tabStyle'), t('notEnoughTokens'));
-                    }}
-                    onPro={() => router.push('/pro')}
-                    onStarter={() => setTab('tokens')}
-                  />
-                </Animated.View>
-              ))}
-            </View>
+          ) : null}
 
-            <T v="label" faint style={{ marginTop: space.sm }}>
-              {t('cranesTitle')}
-            </T>
-            <View style={{ gap: space.sm }}>
-              {CRANES.map((cr) => (
-                <CraneRow
-                  key={cr.id}
-                  crane={cr}
-                  themeCrane={theme.crane}
-                  owned={owns(p, cr)}
-                  inUse={look.crane.key === cr.key}
-                  accent={theme.accent}
-                  onUse={() => updateSettings({ crane: cr.key })}
-                  onBuy={() => {
-                    if (buyCosmetic(cr)) updateSettings({ crane: cr.key });
-                    else Alert.alert(t('tabStyle'), t('notEnoughTokens'));
-                  }}
-                />
-              ))}
+          {shop.starter && !p.starter && (
+            <View style={[styles.card, styles.inset, styles.row]}>
+              <View style={styles.thumb}>
+                <StyleTile theme={theme} skin="copper" size={68} />
+              </View>
+              <View style={{ flex: 1, gap: 2 }}>
+                <T v="heading">{t('starterTitle')}</T>
+                <T v="caption" muted style={{ lineHeight: 17 }}>
+                  {t('starterSub', { n: STARTER_TOKENS })}
+                </T>
+              </View>
+              <Capsule
+                title={shop.price(STARTER_ID)}
+                label={`${t('starterTitle')}, ${shop.price(STARTER_ID)}`}
+                tint={theme.accent}
+                busy={busy === STARTER_ID}
+                onPress={() => purchase(STARTER_ID, STARTER_TOKENS)}
+              />
             </View>
-          </Animated.View>
-        )}
-      </ScrollView>
+          )}
+
+          {!modal && packs}
+
+          {adsAvailable() && (
+            <View style={[styles.card, styles.inset, styles.row]}>
+              <View style={styles.rowIcon}>
+                <Ionicons name="play" size={18} color={color.goldIcon} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <T v="heading">{t('watchForTokens', { n: AD_TOKENS })}</T>
+                <T v="caption" muted>
+                  {adsLeft > 0 ? t('adsLeftToday', { n: adsLeft }) : t('comeBackTomorrow')}
+                </T>
+              </View>
+              <Capsule
+                title={t('freeTokens')}
+                tint={theme.accent}
+                disabled={adsLeft <= 0}
+                busy={busy === 'ad'}
+                onPress={watchAd}
+              />
+            </View>
+          )}
+
+          {!modal && (
+            <LinkRow icon="gift" title={t('earnTokens')} sub={t('earnHint')} onPress={() => router.push('/daily')} />
+          )}
+
+          {shop.open && (
+            <View style={[styles.inset, { gap: space.sm, alignItems: 'center' }]}>
+              <Press label={t('restore')} onPress={restore} hitSlop={8} style={{ padding: space.sm }}>
+                <T v="label" muted>
+                  {t('restore')}
+                </T>
+              </Press>
+              <T v="caption" faint style={{ textAlign: 'center' }}>
+                {t('storeNote')} {(shop.packs.length > 0 || shop.starter) && t('tokenNote')}
+              </T>
+            </View>
+          )}
+        </ScrollView>
+        {/* kayan içerik başlığın altında keskin kesilmesin */}
+        <LinearGradient colors={[color.bg, 'rgba(242,242,247,0)']} style={styles.fade} pointerEvents="none" />
+      </View>
 
       {toast && (
         <Animated.View entering={ZoomIn.springify()} style={[styles.toast, { bottom }]}>
@@ -334,129 +465,178 @@ export default function Shop() {
   );
 }
 
-function SkinCard({
-  skin,
-  owned,
-  inUse,
-  tokens,
-  onUse,
-  onBuy,
-  onPro,
-  onStarter,
+// tek satırlık yuvarlak düğme; tint verilmezse gri zemin üstünde koyu yazı
+function Capsule({
+  title,
+  onPress,
+  label = title,
+  tint,
+  gold,
+  icon,
+  busy,
+  disabled,
 }: {
-  skin: Skin;
-  owned: boolean;
-  inUse: boolean;
-  tokens: number;
-  onUse: () => void;
-  onBuy: () => void;
-  onPro: () => void;
-  onStarter: () => void;
+  title: string;
+  onPress: () => void;
+  label?: string;
+  tint?: string;
+  gold?: boolean;
+  icon?: IconName;
+  busy?: boolean;
+  disabled?: boolean;
 }) {
-  const t = useT();
-  const { theme } = useLook();
-  const { width } = useWindowDimensions();
-  const w = Math.floor((width - space.lg * 2 - space.md) / 2) - 3;
-  const u = skin.unlock;
-  const action = owned ? onUse : 'tokens' in u ? onBuy : 'pro' in u ? onPro : onStarter;
-
+  const ink = gold ? color.goldInk : tint ? color.accentInk : color.text;
   return (
     <Press
-      label={t(`skin.${skin.key}` as 'skin.classic')}
-      onPress={inUse ? undefined : action}
-      selected={inUse}
-      style={[styles.skin, inUse && { borderColor: theme.accent }]}
+      label={label}
+      onPress={onPress}
+      disabled={disabled}
+      hitSlop={6}
+      style={[styles.capsule, { backgroundColor: gold ? color.gold : (tint ?? color.surfaceStrong) }]}
     >
-      <View style={styles.skinArt}>
-        <ThemePreview theme={theme} width={w} height={130} floors={3} skin={skin.key} />
-        {inUse && (
-          <View style={[styles.check, { backgroundColor: theme.accent }]}>
-            <Ionicons name="checkmark" size={14} color={color.accentInk} />
-          </View>
-        )}
-      </View>
-      <View style={styles.skinFoot}>
-        <T v="caption" numberOfLines={1} style={{ fontWeight: font.semibold, fontSize: 13, flex: 1 }}>
-          {t(`skin.${skin.key}` as 'skin.classic')}
-        </T>
-        {inUse ? (
-          <T v="caption" style={{ color: theme.accent, fontWeight: font.semibold }}>
-            {t('inUse')}
+      {busy ? (
+        <ActivityIndicator color={ink} size="small" />
+      ) : (
+        <>
+          {icon && <Ionicons name={icon} size={14} color={ink} />}
+          <T v="label" numberOfLines={1} style={{ color: ink, fontSize: 15, fontWeight: font.bold }}>
+            {title}
           </T>
-        ) : owned ? (
-          <T v="caption" muted style={{ fontWeight: font.semibold }}>
-            {t('use')}
-          </T>
-        ) : 'tokens' in u ? (
-          <View style={[styles.cost, tokens < u.tokens && { opacity: 0.6 }]}>
-            <Coin size={13} />
-            <T v="caption" style={{ fontWeight: font.bold }}>
-              {u.tokens}
-            </T>
-          </View>
-        ) : 'pro' in u ? (
-          <View style={[styles.cost, { backgroundColor: color.gold }]}>
-            <Ionicons name="diamond" size={11} color={color.goldInk} />
-            <T v="caption" style={{ fontWeight: font.black, color: color.goldInk, fontSize: 11 }}>
-              PRO
-            </T>
-          </View>
-        ) : (
-          <T v="caption" faint>
-            {t('starterOnly')}
-          </T>
-        )}
-      </View>
+        </>
+      )}
     </Press>
   );
 }
 
-function CraneRow({
-  crane,
-  themeCrane,
-  owned,
-  inUse,
+// resmi arkadaki ortak tuvalde (StyleShelf); burada halka, ad ve fiyat var
+function SkinTile({
+  skin,
+  name,
   accent,
-  onUse,
-  onBuy,
+  on,
+  worn,
+  owned,
+  onPress,
 }: {
-  crane: CraneColor;
-  themeCrane: string;
-  owned: boolean;
-  inUse: boolean;
+  skin: Skin;
+  name: string;
   accent: string;
-  onUse: () => void;
-  onBuy: () => void;
+  on: boolean;
+  worn: boolean;
+  owned: boolean;
+  onPress: () => void;
 }) {
   const t = useT();
-  const u = crane.unlock;
-  return (
-    <Press
-      label={t(`crane.${crane.key}` as 'crane.red')}
-      onPress={inUse ? undefined : owned ? onUse : onBuy}
-      selected={inUse}
-      style={[styles.craneRow, inUse && { borderColor: accent }]}
-    >
-      <View style={[styles.swatch, { backgroundColor: crane.color ?? themeCrane }]}>
-        <View style={[styles.swatchBar, { backgroundColor: crane.dark ?? 'rgba(0,0,0,0.25)' }]} />
-      </View>
-      <T v="body" style={{ flex: 1, fontSize: 15 }}>
-        {t(`crane.${crane.key}` as 'crane.red')}
+  const u = skin.unlock;
+  let tag: ReactNode;
+  let said: string;
+  if (owned) {
+    said = t(worn ? 'inUse' : 'tapToUse');
+    tag = (
+      <T
+        v="caption"
+        numberOfLines={1}
+        style={[{ fontSize: 12, color: color.textMuted }, worn && { color: color.text, fontWeight: font.semibold }]}
+      >
+        {said}
       </T>
-      {inUse ? (
-        <Ionicons name="checkmark-circle" size={22} color={accent} />
-      ) : owned ? (
-        <T v="caption" muted style={{ fontWeight: font.semibold }}>
-          {t('use')}
+    );
+  } else if ('tokens' in u) {
+    said = `${u.tokens} ${t('tokens')}`;
+    tag = (
+      <View style={styles.cost}>
+        <Coin size={13} />
+        <T v="caption" style={{ fontWeight: font.semibold }}>
+          {u.tokens}
         </T>
-      ) : 'tokens' in u ? (
-        <View style={styles.cost}>
-          <Coin size={13} />
-          <T v="caption" style={{ fontWeight: font.bold }}>
-            {u.tokens}
+      </View>
+    );
+  } else if ('pro' in u) {
+    said = t('withPro');
+    tag = (
+      <View style={styles.cost}>
+        <Ionicons name="diamond" size={11} color={color.goldIcon} />
+        <T v="caption" style={{ fontWeight: font.bold, color: color.goldText }}>
+          Pro
+        </T>
+      </View>
+    );
+  } else {
+    said = t('inStarter');
+    tag = (
+      <T v="caption" muted numberOfLines={1} style={{ fontSize: 12 }}>
+        {t('starterOnly')}
+      </T>
+    );
+  }
+
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`${name}, ${said}`}
+      accessibilityState={{ selected: worn }}
+      onPress={() => {
+        tapFeedback();
+        onPress();
+      }}
+      style={styles.tile}
+    >
+      {({ pressed }) => (
+        <>
+          <View style={[styles.tileRing, on && { borderColor: accent }]}>
+            <View style={[styles.tileArt, pressed && { backgroundColor: 'rgba(255,255,255,0.3)' }]} />
+            {worn && (
+              <View style={[styles.check, { backgroundColor: accent }]}>
+                <Ionicons name="checkmark" size={13} color={color.accentInk} />
+              </View>
+            )}
+          </View>
+          <T v="caption" numberOfLines={1} style={{ fontWeight: font.semibold, marginTop: 6 }}>
+            {name}
           </T>
-        </View>
-      ) : null}
+          <View style={styles.tagLine}>{tag}</View>
+        </>
+      )}
+    </Pressable>
+  );
+}
+
+function Perk({ icon, text }: { icon: IconName; text: string }) {
+  return (
+    <View style={styles.perk}>
+      <Ionicons name={icon} size={18} color={color.goldIcon} style={{ width: 22, textAlign: 'center' }} />
+      <T v="body" style={{ flex: 1, fontSize: 15, lineHeight: 20 }}>
+        {text}
+      </T>
+    </View>
+  );
+}
+
+function LinkRow({
+  icon,
+  title,
+  sub,
+  gold,
+  onPress,
+}: {
+  icon: IconName;
+  title: string;
+  sub: string;
+  gold?: boolean;
+  onPress: () => void;
+}) {
+  return (
+    <Press label={`${title}, ${sub}`} onPress={onPress} style={[styles.card, styles.inset, styles.row]}>
+      <View style={[styles.rowIcon, gold && { backgroundColor: color.gold }]}>
+        <Ionicons name={icon} size={18} color={gold ? color.goldInk : color.goldIcon} />
+      </View>
+      <View style={{ flex: 1 }}>
+        <T v="heading">{title}</T>
+        <T v="caption" muted>
+          {sub}
+        </T>
+      </View>
+      <Ionicons name="chevron-forward" size={18} color={color.textFaint} />
     </Press>
   );
 }
@@ -479,32 +659,96 @@ const styles = StyleSheet.create({
   header: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
+    gap: space.sm,
     paddingHorizontal: space.lg,
     paddingTop: space.md,
   },
-  balance: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  starter: {
+  balance: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: space.lg,
-    padding: space.md,
-    borderRadius: radius.xl,
-    overflow: 'hidden',
-    borderWidth: 1,
-    borderColor: '#F2C9AC',
+    gap: 7,
+    height: 38,
+    paddingLeft: 10,
+    paddingRight: 14,
+    borderRadius: radius.pill,
+    backgroundColor: color.surface,
   },
-  starterArt: { width: 86, height: 100, borderRadius: radius.md, overflow: 'hidden' },
-  adRow: {
+  fade: { position: 'absolute', top: 0, left: 0, right: 0, height: space.md },
+  inset: { marginHorizontal: space.lg },
+  section: { paddingHorizontal: space.lg, gap: space.md },
+
+  card: { borderRadius: 22, overflow: 'hidden', backgroundColor: color.surface },
+  action: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: space.md,
-    padding: space.md,
+    minHeight: 64,
+    paddingVertical: space.md,
     paddingHorizontal: space.lg,
-    borderRadius: radius.lg,
+  },
+  capsule: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    minWidth: 76,
+    height: 38,
+    paddingHorizontal: space.lg,
+    borderRadius: radius.pill,
+  },
+  capsuleBig: { height: 46, paddingHorizontal: 22 },
+  railTitle: { paddingHorizontal: space.xxl },
+  rail: { paddingHorizontal: space.lg - RING, gap: TILE_GAP },
+  shelf: { position: 'absolute', left: space.lg, top: RING },
+  tile: { width: TILE_W + RING * 2, alignItems: 'center' },
+  tileRing: { padding: RING / 2, borderWidth: RING / 2, borderColor: 'transparent', borderRadius: TILE_R + RING },
+  tileArt: { width: TILE_W, height: TILE_H, borderRadius: TILE_R },
+  tagLine: { minHeight: 18, justifyContent: 'center' },
+  check: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    borderWidth: 2,
+    borderColor: color.bg,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  cost: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  cranes: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    paddingVertical: space.sm,
+    paddingLeft: space.lg,
+    paddingRight: space.sm,
+  },
+  swatchRing: {
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+    borderWidth: 2.5,
+    borderColor: 'transparent',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  swatch: { width: 31, height: 31, borderRadius: 16, borderWidth: 1, borderColor: 'rgba(0,0,0,0.12)' },
+  swatchCoin: {
+    position: 'absolute',
+    right: 0,
+    bottom: 0,
+    padding: 1.5,
+    borderRadius: 9,
     backgroundColor: color.surface,
   },
-  adIcon: {
+  proBody: { padding: space.lg, gap: space.lg },
+  proTitle: { fontSize: 22, fontWeight: font.bold },
+  proFoot: { flexDirection: 'row', alignItems: 'center', gap: space.md },
+  perk: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: space.md, padding: space.md, paddingRight: space.lg },
+  rowIcon: {
     width: 40,
     height: 40,
     borderRadius: 12,
@@ -512,98 +756,28 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     backgroundColor: '#FFF3D1',
   },
-  adBtn: {
-    paddingHorizontal: 14,
-    height: 36,
-    minWidth: 92,
-    borderRadius: radius.pill,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
+  thumb: { borderRadius: 14, overflow: 'hidden' },
   grid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: space.md },
-  cell: { width: '48.4%' },
   pack: {
+    width: '48.4%',
     alignItems: 'center',
     paddingTop: space.lg,
     paddingBottom: space.md,
     paddingHorizontal: space.md,
-    borderRadius: radius.xl,
+    borderRadius: 22,
     backgroundColor: color.surface,
-    borderWidth: 1.5,
-    borderColor: color.surface,
     gap: 2,
   },
   amount: { fontWeight: font.black, fontSize: 28, color: color.text, fontVariant: ['tabular-nums'] },
-  price: {
+  packPrice: {
     marginTop: space.md,
     alignSelf: 'stretch',
     height: 40,
-    borderRadius: radius.md,
+    borderRadius: radius.pill,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  priceSmall: { marginTop: 6, alignSelf: 'flex-start', paddingHorizontal: space.lg, height: 34 },
-  priceText: { color: color.accentInk, fontWeight: font.bold, fontSize: 15 },
-  proBanner: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: space.md,
-    padding: space.lg,
-    borderRadius: radius.lg,
-    overflow: 'hidden',
-    borderWidth: 1,
-    borderColor: '#F0D48A',
-  },
-  crown: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: color.gold,
-  },
-  restore: { alignSelf: 'center', paddingVertical: space.sm, paddingHorizontal: space.lg },
-  skin: {
-    borderRadius: radius.lg,
-    overflow: 'hidden',
-    borderWidth: 2,
-    borderColor: 'transparent',
-    backgroundColor: color.surface,
-  },
-  skinArt: { height: 130, overflow: 'hidden' },
-  skinFoot: { flexDirection: 'row', alignItems: 'center', gap: space.sm, padding: space.md },
-  check: {
-    position: 'absolute',
-    top: 8,
-    right: 8,
-    width: 22,
-    height: 22,
-    borderRadius: 11,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  cost: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    paddingHorizontal: 8,
-    height: 24,
-    borderRadius: 12,
-    backgroundColor: color.surfaceStrong,
-  },
-  craneRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: space.md,
-    padding: space.md,
-    paddingRight: space.lg,
-    borderRadius: radius.lg,
-    borderWidth: 1.5,
-    borderColor: 'transparent',
-    backgroundColor: color.surface,
-  },
-  swatch: { width: 40, height: 28, borderRadius: 8, overflow: 'hidden', justifyContent: 'flex-end' },
-  swatchBar: { height: 9 },
+  packPriceText: { color: color.accentInk, fontWeight: font.bold, fontSize: 15 },
   toast: {
     position: 'absolute',
     alignSelf: 'center',

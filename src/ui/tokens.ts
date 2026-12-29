@@ -15,6 +15,8 @@ export const color = {
   success: '#1F7F37',
   gold: '#FFC53D',
   goldInk: '#3A2600',
+  goldText: '#8F5E00', // beyaz üstünde altın yazı
+  goldIcon: '#B27700',
   danger: '#D70015',
   heart: '#FF3B30',
   // sahnenin üstünde duran yazı ve düğmeler
