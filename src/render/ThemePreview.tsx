@@ -19,29 +19,55 @@ type Props = {
   crane?: string | null; // vinç rengi verilirse tepede kiriş ve kanca çizilir
 };
 
-function skyline(c: SkCanvas, width: number, base: number, seed: number, minH: number, maxH: number, color: string) {
+function skyline(
+  c: SkCanvas,
+  width: number,
+  base: number,
+  seed: number,
+  minH: number,
+  maxH: number,
+  color: string,
+  window?: string
+) {
   const rng = { rng: seed };
   const r = () => nextRandom(rng);
   const p = paint(color);
+  // pencereler ayrı sayıdan gelir, silüet pencereli ve penceresiz aynı kalır
+  const wr = { rng: seed + 1 };
+  const win = window ? paint(window) : null;
   let x = -4;
   while (x < width + 4) {
     const w = 8 + r() * 16;
     const h = minH + r() * (maxH - minH);
     c.drawRect(R(x, base - h, w + 0.5, h + 2), p);
+    if (win) {
+      for (let y = base - h + 5; y < base - 5; y += 6) {
+        for (let wx = x + 3; wx < x + w - 4; wx += 5) {
+          if (nextRandom(wr) > 0.22) continue;
+          win.setAlphaf(0.3 + nextRandom(wr) * 0.45);
+          c.drawRect(R(wx, y, 2, 2.6), win);
+        }
+      }
+    }
     x += w + (r() < 0.25 ? 2 : 0);
   }
 }
 
-export function drawPreview(
+// gökyüzü, güneş, iki sıra silüet ve zemin; kule çizilmez
+export function drawBackdrop(
   c: SkCanvas,
-  { theme, width, height, floors = 3, towerAt = 0.5, skin = 'classic', crane = null }: Props
+  theme: SkyTheme,
+  width: number,
+  height: number,
+  ground = height * 0.88,
+  sunAt = 0.74,
+  windows = false
 ) {
-  const ground = height * 0.88;
   const sky = paint();
   sky.setShader(linear(0, 0, 0, ground, theme.skyLow));
   c.drawRect(R(0, 0, width, height), sky);
   if (theme.sun) {
-    const sx = width * 0.74;
+    const sx = width * sunAt;
     const sy = ground - height * 0.3;
     const glow = paint();
     glow.setShader(radial(sx, sy, width * 0.45, [alpha(theme.sun, 0.55), alpha(theme.sun, 0)]));
@@ -49,9 +75,17 @@ export function drawPreview(
     c.drawCircle(sx, sy, Math.min(width, height) * 0.07, paint(theme.sun));
   }
   skyline(c, width, ground, 21, height * 0.18, height * 0.45, alpha(theme.far, 0.7));
-  skyline(c, width, ground, 7, height * 0.08, height * 0.26, theme.near);
+  skyline(c, width, ground, 7, height * 0.08, height * 0.26, theme.near, windows ? theme.nearWindow : undefined);
   c.drawRect(R(0, ground, width, height - ground), paint(theme.ground));
   c.drawRect(R(0, ground, width, 1.5), paint(theme.groundEdge, 0.8));
+}
+
+export function drawPreview(
+  c: SkCanvas,
+  { theme, width, height, floors = 3, towerAt = 0.5, skin = 'classic', crane = null }: Props
+) {
+  const ground = height * 0.88;
+  drawBackdrop(c, theme, width, height, ground);
 
   const s = Math.min(Math.min(width, height) * 0.26, (ground - height * 0.12) / (floors + 0.4));
   const k = s / BLOCK;
