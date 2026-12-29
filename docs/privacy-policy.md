@@ -1,8 +1,8 @@
-# Gizlilik Politikası — Plumbline
+# Gizlilik Politikası — CityStacker
 
-Son güncelleme: 7 Kasım 2026
+Son güncelleme: 29 Aralık 2026
 
-Plumbline ("oyun") kişisel veri toplamaz, saklamaz veya paylaşmaz.
+CityStacker ("oyun") kişisel veri toplamaz, saklamaz veya paylaşmaz.
 
 ## Cihazda saklanan veriler
 
@@ -28,11 +28,11 @@ Sorular için: plumblinedestek@gmail.com
 
 ---
 
-# Privacy Policy — Plumbline
+# Privacy Policy — CityStacker
 
-Last updated: November 7, 2026
+Last updated: December 29, 2026
 
-Plumbline ("the game") does not collect, store or share personal data.
+CityStacker ("the game") does not collect, store or share personal data.
 
 ## Data kept on your device
 

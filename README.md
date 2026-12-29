@@ -1,14 +1,14 @@
 <div align="center">
 
-<img src="docs/screenshots/app-icon.png" width="84" alt="Plumbline uygulama ikonu">
+<img src="docs/screenshots/app-icon.png" width="84" alt="CityStacker uygulama ikonu">
 
-# Plumbline
+# CityStacker
 
 **Doğru anı bekle, kuleni dik.**
 
 <br>
 
-<img src="docs/screenshots/hero.jpg" alt="Plumbline — Doğru anı bekle, kuleni dik" width="100%">
+<img src="docs/screenshots/hero.jpg" alt="CityStacker — Doğru anı bekle, kuleni dik" width="100%">
 
 <br>
 <br>
@@ -58,8 +58,6 @@ iOS ve Android için modern bir kule oyunu.
 <p align="center"><img src="docs/screenshots/04-continue.jpg" width="100%" alt="Devam: kaldığın yerden sürdür"></p>
 <p align="center"><img src="docs/screenshots/05-daily.jpg" width="100%" alt="Günlük: seri, görevler, rekorlar"></p>
 <p align="center"><img src="docs/screenshots/06-style.jpg" width="100%" alt="Mağaza: kuleni kendine göre giydir"></p>
-<p align="center"><img src="docs/screenshots/07-pro.jpg" width="100%" alt="Plumbline Pro: reklamsız, kesintisiz"></p>
-<p align="center"><img src="docs/screenshots/08-share.jpg" width="100%" alt="Paylaş: kuleni göster"></p>
 
 <p align="center"><sub>Telefon ekranları, uygulamanın Android emülatöründen alınmış gerçek görüntüleridir.</sub></p>
 
@@ -75,7 +73,7 @@ iOS ve Android için modern bir kule oyunu.
 | **Haklar** | 3 kalple başlanır; bitince jetonla devam (1, 2, 3… jeton, oyun başına en fazla 5) · reklamla bir kez ücretsiz · yanlışlıkla basmaya karşı korumalı |
 | **Günlük** | 7 günlük giriş serisi (2 → 12 jeton) · her gün 3 görev · reklam izleyerek jeton (günde 5) |
 | **Mağaza** | 4 jeton paketi · başlangıç paketi · 7 kat stili · 5 vinç rengi · Türkiye'ye yerel TL fiyatları |
-| **Plumbline Pro** | Haftalık, aylık ve ömür boyu · reklam yok · her oyunda 1 ücretsiz hak · her hafta 10 jeton · tüm gökyüzleri ve altın kat stili |
+| **CityStacker Pro** | Haftalık, aylık ve ömür boyu · reklam yok · her oyunda 1 ücretsiz hak · her hafta 10 jeton · tüm gökyüzleri ve altın kat stili |
 | **Paylaşım** | Oyun sonunda 1080 × 1920 kule kartı, cihazda çizilir |
 | **Görünüm** | 4 gökyüzü teması (kat rekoruyla açılır) · yükseldikçe değişen gökyüzü · parallax şehir · parçacıklar · yıkılma animasyonu |
 | **Erişilebilirlik** | Hareketi azalt · ekran okuyucu etiketleri · Dynamic Type · Türkçe ve İngilizce |
@@ -170,9 +168,13 @@ flowchart LR
 - Diskten okunan her alan tip ve sınır kontrolünden geçer; hayalet kayıtları da doğrulanır (`src/state/schema.ts`)
 - Android yedekleme kapalı (`allowBackup: false`), kayıt dosyası cihazdan çekilemez
 - Günlük ödülde saat geri alınarak tekrar ödül toplanamaz
+- Mikrofon, Face ID, konum ya da arka plan sesi istenmez; şifresiz bağlantıya izin yok
+- iOS gizlilik bildirimi (`privacyManifests`) izleme ve veri toplama olmadığını beyan eder
+- Mağaza ve reklam bağlı değilken satın alma ve reklam ekranları yayın sürümünde görünmez
+- Süresi biten Pro ya da elle değiştirilen kayıt ücretli görünümü açık tutmaz (`src/state/look.ts`)
 - Bağımlılıklarda `npm audit` temiz
 
-Gizlilik politikası: [docs/privacy-policy.md](docs/privacy-policy.md)
+Gizlilik politikası: [geniuseyis.github.io/citystacker/privacy](https://geniuseyis.github.io/citystacker/privacy/)
 
 <br>
 
@@ -187,10 +189,11 @@ Motor, kayıt şeması, görevler, kozmetik, renk yardımcıları ve dil sözlü
 - [x] Fizik tabanlı motor ve deterministik replay
 - [x] Hava olayları, hayalet modu, Günün Kulesi
 - [x] Günlük seri, görevler, kozmetik mağaza, paylaşım kartı
-- [x] Hak satın alma, jeton paketleri, Plumbline Pro arayüzü
+- [x] Hak satın alma, jeton paketleri, CityStacker Pro arayüzü
 - [ ] Mağaza satın almaları (RevenueCat)
 - [ ] AdMob (ödüllü + geçiş), UMP onayı ve iOS ATT
-- [ ] iOS cihaz testi, mağaza görselleri, gizlilik politikasının yayınlanması
+- [x] App Store hazırlığı: izinler, gizlilik bildirimi, erişilebilirlik
+- [ ] iOS cihaz testi ve mağaza görselleri
 - [ ] v1.1: Game Center / Play Games liderlik tabloları (skorlar replay ile doğrulanır)
 
 <br>
