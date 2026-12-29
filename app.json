@@ -6,8 +6,8 @@
     "version": "2.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
-    "userInterfaceStyle": "dark",
-    "backgroundColor": "#0B0F1A",
+    "userInterfaceStyle": "light",
+    "backgroundColor": "#F2F2F7",
     "ios": {
       "bundleIdentifier": "com.seyitbol.citystacker",
       "supportsTablet": false,
@@ -48,7 +48,7 @@
       "package": "com.seyitbol.citystacker",
       "allowBackup": false,
       "adaptiveIcon": {
-        "backgroundColor": "#0B0F1A",
+        "backgroundColor": "#5AA3E2",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
@@ -92,7 +92,7 @@
       [
         "expo-splash-screen",
         {
-          "backgroundColor": "#0B0F1A",
+          "backgroundColor": "#5AA3E2",
           "image": "./assets/splash-icon.png",
           "imageWidth": 140
         }

@@ -8,14 +8,14 @@ const CanvasKitInit = require('canvaskit-wasm/bin/canvaskit.js');
 
 const OUT = path.join(__dirname, '..', 'assets');
 
-const SKY = ['#2B2D6E', '#8A5A8E', '#F4A77E'];
+const SKY = ['#2F80CF', '#6FB0E6', '#D6EBFA'];
 const BLOCKS = [
-  { face: '#7A8CC6', low: '#6274AE', side: '#4B5A8C', slab: '#B3C0EA' },
-  { face: '#E58A6B', low: '#CC6F52', side: '#A5553F', slab: '#F7B79F' },
-  { face: '#EFE9DF', low: '#D8CFC1', side: '#B5AA9A', slab: '#FFFFFF' },
+  { face: '#F5F3EF', low: '#DFDBD4', side: '#B8B3AA', slab: '#FFFFFF' },
+  { face: '#8DB3CC', low: '#6A94B0', side: '#4B7089', slab: '#DDEAF3' },
+  { face: '#C96B4B', low: '#AD543A', side: '#84402C', slab: '#EBDCD0' },
 ];
-const ACCENT = '#FF8A5C';
-const CABLE = '#1B1B33';
+const ACCENT = '#FFC20E';
+const CABLE = '#2F3840';
 
 CanvasKitInit({ locateFile: (f) => require.resolve('canvaskit-wasm/bin/' + f) }).then((CK) => {
   const C = (hex, a = 1) => {
@@ -60,7 +60,7 @@ CanvasKitInit({ locateFile: (f) => require.resolve('canvaskit-wasm/bin/' + f) })
       CK.Shader.MakeRadialGradient(
         [w * 0.5, h * 0.62],
         w * 0.5,
-        [C('#FFC9A1', 0.55), C('#FFC9A1', 0)],
+        [C('#FFFFFF', 0.35), C('#FFFFFF', 0)],
         null,
         CK.TileMode.Clamp
       )
@@ -95,10 +95,10 @@ CanvasKitInit({ locateFile: (f) => require.resolve('canvaskit-wasm/bin/' + f) })
 
     const glass = new CK.Paint();
     glass.setAntiAlias(true);
-    glass.setShader(linear(0, y, 0, y + s, ['#262B52', '#3A4378']));
+    glass.setShader(linear(0, y, 0, y + s, ['#4F7FA6', '#A3C9E2']));
     const lit = new CK.Paint();
     lit.setAntiAlias(true);
-    lit.setShader(linear(0, y, 0, y + s, ['#FFE2B3', '#FFB870']));
+    lit.setShader(linear(0, y, 0, y + s, ['#FFF4D2', '#FFE2A0']));
     const cols = 3;
     const rows = 2;
     const gx = s * 0.06;
@@ -122,7 +122,8 @@ CanvasKitInit({ locateFile: (f) => require.resolve('canvaskit-wasm/bin/' + f) })
     const gap = s * (opts.gap ?? 0.3);
     const swing = s * (opts.swing ?? 0.1);
     const hx = ox + swing;
-    const hy = baseY - 3 * s - gap;
+    const stack = opts.stack ?? 2; // oturmuş kat sayısı
+    const hy = baseY - (stack + 1) * s - gap;
 
     if (!opts.mono) {
       const sh = new CK.Paint();
@@ -143,7 +144,7 @@ CanvasKitInit({ locateFile: (f) => require.resolve('canvaskit-wasm/bin/' + f) })
     }
 
     block(c, ox, baseY - s, s, BLOCKS[0], { ...opts, lit: 0b011110 });
-    block(c, ox, baseY - 2 * s, s, BLOCKS[1], { ...opts, lit: 0b101101 });
+    if (stack > 1) block(c, ox, baseY - 2 * s, s, BLOCKS[1], { ...opts, lit: 0b101101 });
     block(c, hx, hy, s, BLOCKS[2], { ...opts, lit: 0b110011 });
 
     const kx = hx + s / 2;
@@ -164,17 +165,18 @@ CanvasKitInit({ locateFile: (f) => require.resolve('canvaskit-wasm/bin/' + f) })
   // iOS / genel ikon: tam dolu, saydamlık yok
   save('icon.png', 1024, 1024, (c, w, h) => {
     sky(c, w, h);
-    const ground = paint('#14142E');
+    const ground = paint('#5B6670');
     c.drawRect(CK.XYWHRect(0, h * 0.86, w, h * 0.14), ground);
-    c.drawRect(CK.XYWHRect(0, h * 0.86, w, 6), paint(ACCENT, 0.9));
-    mark(c, w / 2, h * 0.86, 228, { lineTop: -10 });
+    c.drawRect(CK.XYWHRect(0, h * 0.86, w, 6), paint('#D5DBE0'));
+    // iki büyük kat: küçük boyutta da vinç ve bırakma anı seçilsin
+    mark(c, w / 2, h * 0.86, 312, { lineTop: -10, stack: 1, gap: 0.26, swing: 0.2 });
   });
 
   // android adaptive: arka plan + güvenli alanda ön plan
   save('android-icon-background.png', 512, 512, (c, w, h) => {
     sky(c, w, h);
-    c.drawRect(CK.XYWHRect(0, h * 0.8, w, h * 0.2), paint('#14142E'));
-    c.drawRect(CK.XYWHRect(0, h * 0.8, w, 3), paint(ACCENT, 0.9));
+    c.drawRect(CK.XYWHRect(0, h * 0.8, w, h * 0.2), paint('#5B6670'));
+    c.drawRect(CK.XYWHRect(0, h * 0.8, w, 3), paint('#D5DBE0'));
   });
   save('android-icon-foreground.png', 512, 512, (c, w, h) => {
     // güvenli alan merkezdeki ~%66
