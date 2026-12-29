@@ -24,10 +24,22 @@ export const DESIRED_TOP_Y = 484;
 export const ROPE_MIN = 120;
 export const ROPE_MAX = 520;
 
-// salınımın yatay genliği (birim). Yükseldikçe artar, zorlukla çarpılır
-export const SWING_BASE = 46;
-export const SWING_STEP = 1.2;
-export const SWING_MAX = 92;
+// Zorluk eğrisi. Salınımın yatay genliği her katta kalan farkın küçük bir payı kadar
+// büyür: ilk katlar kolay, artış hiç durmaz ama gittikçe yumuşar. Zorlukla çarpılır.
+export const SWING_BASE = 40;
+export const SWING_GROW = 72;
+export const SWING_DECAY = 0.978; // kat başına
+// Bu kattan sonra ip kısalır, sarkaç hızlanır. İsabet toleransı hiç daralmaz.
+export const ROPE_CUT_FROM = 25;
+export const ROPE_CUT = 0.35;
+export const ROPE_CUT_DECAY = 0.978;
+
+// Kule dengesi: kaçık katlar kuleyi kalıcı sallandırır, mükemmel katlar yatıştırır.
+export const UNREST_MAX = 26; // birim, referans yükseklikte
+export const UNREST_OK = 0.35; // normal inişte kaçıklık başına
+export const UNREST_GOOD = 0.12;
+export const UNREST_CALM = 0.7; // mükemmel inişte kalan pay
+export const UNREST_WARN = 13;
 
 // kule esnekliği: kaçık iniş yaya darbe verir
 export const WOBBLE_FREQ = 0.7; // Hz, yükseldikçe düşer
@@ -75,4 +87,5 @@ export const SCORE = {
   goodPerCombo: 8,
   ok: 15,
   speedMax: 60,
+  comboMax: 20, // kombo puanı bundan sonra büyümez, sayaç sürer
 };

@@ -68,6 +68,8 @@ export type GameState = {
   wob: number;
   wobV: number;
   windT: number;
+  // dengesizlik: kaçık katlarla büyür, mükemmel katlarla söner
+  unrest: number;
 
   camX: number;
   camXTarget: number;

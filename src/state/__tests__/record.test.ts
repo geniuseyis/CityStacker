@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { parseHeldRun, parseProgress, parseRecord } from '../schema';
 
 const rec = (over: object = {}) => ({
-  v: 5,
+  v: 6,
   seed: 42,
   difficulty: 'normal',
   weather: 'clear',
@@ -21,7 +21,7 @@ describe('parseRecord', () => {
   });
 
   it('eski surum kayit reddedilir', () => {
-    expect(parseRecord(rec({ v: 1 }))).toBeNull();
+    expect(parseRecord(rec({ v: 5 }))).toBeNull();
   });
 
   it('liste olmayan girdiler reddedilir', () => {

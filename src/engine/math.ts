@@ -24,6 +24,13 @@ export function dcos(x: number): number {
   return dsin(x + HALF_PI);
 }
 
+// q^n. Math.exp / Math.pow da motorlar arasında farklı yuvarlanabildiği için çarparak.
+export function decay(q: number, n: number): number {
+  let v = 1;
+  for (let i = 0; i < n && v > 1e-6; i++) v *= q;
+  return v;
+}
+
 export const clamp = (v: number, a: number, b: number) => (v < a ? a : v > b ? b : v);
 
 // mulberry32 — durumu tek bir sayı olarak saklıyoruz ki oyun durumu kopyalanabilsin

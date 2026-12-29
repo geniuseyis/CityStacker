@@ -13,14 +13,21 @@ import {
   MAX_CONTINUES,
   PERFECT_TOL,
   PIVOT_Y,
+  ROPE_CUT,
+  ROPE_CUT_DECAY,
+  ROPE_CUT_FROM,
   ROPE_MAX,
   ROPE_MIN,
   SCORE,
   SPEED_WINDOW,
   STEP,
   SWING_BASE,
-  SWING_MAX,
-  SWING_STEP,
+  SWING_DECAY,
+  SWING_GROW,
+  UNREST_CALM,
+  UNREST_GOOD,
+  UNREST_MAX,
+  UNREST_OK,
   VIEW_H,
   VIEW_W,
   WIND_SPEED,
@@ -29,7 +36,7 @@ import {
   WOBBLE_IMPULSE,
   WEATHER,
 } from './constants';
-import { clamp, dcos, dsin, nextRandom } from './math';
+import { clamp, dcos, decay, dsin, nextRandom } from './math';
 import type { Difficulty, FallenBlock, GameState, Grade, Hanging, OverReason, Weather } from './types';
 
 const HALF = BLOCK / 2;
@@ -64,6 +71,7 @@ export function createGame(seed: number, difficulty: Difficulty, opts: { weather
     wob: 0,
     wobV: 0,
     windT: 0,
+    unrest: 0,
     camX: 0,
     camXTarget: 0,
     camY: 0,
@@ -102,8 +110,8 @@ const windAmp = (s: GameState) => {
 // kata etki eden toplam yan kuvvet (ivme): sabit rüzgâr + fırtına esintisi
 const sidePush = (s: GameState) => WEATHER[s.weather].push * s.windDir + s.gust;
 
-// referans yükseklikteki (LEAN_REF kat) yatay yer değiştirme: esneme + rüzgâr
-export const towerSway = (s: GameState) => s.wob + windAmp(s) * dsin(s.windT);
+// referans yükseklikteki (LEAN_REF kat) yatay yer değiştirme: esneme + rüzgâr + dengesizlik
+export const towerSway = (s: GameState) => s.wob + (windAmp(s) + s.unrest) * dsin(s.windT);
 
 // Konsol kiriş gibi: sehim yükseklikle büyür. Alçak kule rijittir, neredeyse
 // kıpırdamaz; yükseldikçe belirgin salınır. Oran sabit bir referansa göre,
@@ -146,8 +154,9 @@ function hangPosition(s: GameState, h: Hanging) {
 function spawn(s: GameState) {
   const n = s.blocks.length;
   const hangTop = topSurface(s, s.camYTarget) - HOOK_GAP - BLOCK;
-  s.rope = clamp(hangTop - PIVOT_Y, ROPE_MIN, ROPE_MAX);
-  const amp = Math.min(SWING_MAX, SWING_BASE + n * SWING_STEP) * DIFFICULTY[s.difficulty].swing;
+  const cut = 1 - ROPE_CUT * (1 - decay(ROPE_CUT_DECAY, n - ROPE_CUT_FROM));
+  s.rope = clamp((hangTop - PIVOT_Y) * cut, ROPE_MIN, ROPE_MAX);
+  const amp = (SWING_BASE + SWING_GROW * (1 - decay(SWING_DECAY, n))) * DIFFICULTY[s.difficulty].swing;
   s.side = s.side === 1 ? -1 : 1;
   s.theta = s.side * Math.min(0.9, amp / s.rope);
   s.omega = 0;
@@ -188,6 +197,7 @@ export function continueRun(s: GameState): boolean {
   s.comboT = 0;
   s.wob = 0;
   s.wobV = 0;
+  s.unrest = 0;
   retargetCamera(s);
   spawn(s);
   s.events.push({ type: 'continue' });
@@ -230,6 +240,7 @@ function knockFloors(s: GameState, dir: 1 | -1) {
   }
   s.blocks.length = n - count;
   s.wobV -= dir * 30; // kopan katların tepkisi
+  s.unrest *= 0.5; // kaçık tepe gitti, kule hafifledi
   s.events.push({ type: 'knock', dir, blocks });
 }
 
@@ -283,19 +294,24 @@ function land(s: GameState) {
   if (a <= PERFECT_TOL * diff.tol) {
     s.combo += 1;
     s.perfects += 1;
-    points = SCORE.perfectBase + s.combo * SCORE.perfectPerCombo;
+    points = SCORE.perfectBase + Math.min(s.combo, SCORE.comboMax) * SCORE.perfectPerCombo;
     grade = 'perfect';
     // tam oturan kat kuleyi sakinleştirir
     s.wob *= 0.7;
     s.wobV *= 0.5;
+    s.unrest *= UNREST_CALM;
   } else if (a <= GOOD_TOL * diff.tol) {
     s.combo += 1;
-    points = SCORE.goodBase + s.combo * SCORE.goodPerCombo;
+    points = SCORE.goodBase + Math.min(s.combo, SCORE.comboMax) * SCORE.goodPerCombo;
     grade = 'good';
   } else {
     s.combo = 0;
     points = SCORE.ok;
     grade = 'ok';
+  }
+  if (n > 0 && grade !== 'perfect') {
+    const gain = grade === 'good' ? UNREST_GOOD : UNREST_OK;
+    s.unrest = Math.min(UNREST_MAX, s.unrest + Math.abs(d) * gain);
   }
   if (grade === 'ok') {
     s.comboT = 0;
@@ -416,7 +432,7 @@ export function predictOffset(s: GameState): number | null {
     if (y >= target) break;
   }
   if (n === 0) return x + HALF - s.camX - VIEW_W / 2;
-  const sway = (wob + windAmp(s) * dsin(windT)) * leanFactor(n - 1);
+  const sway = (wob + (windAmp(s) + s.unrest) * dsin(windT)) * leanFactor(n - 1);
   return x + HALF - (s.blocks[n - 1].cx + s.camX + sway);
 }
 

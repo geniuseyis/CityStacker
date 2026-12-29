@@ -2,7 +2,7 @@ import { continueRun, createGame, drop, step } from './game';
 import type { Difficulty, GameState, Input, Weather } from './types';
 
 export type RunRecord = {
-  v: 5;
+  v: 6;
   seed: number;
   difficulty: Difficulty;
   weather: Weather;
@@ -16,7 +16,7 @@ export function toRecord(s: GameState): RunRecord {
   const inputs = s.inputs.slice();
   if (s.phase === 'dropping') inputs.pop();
   return {
-    v: 5,
+    v: 6,
     seed: s.seed,
     difficulty: s.difficulty,
     weather: s.weather,
@@ -51,7 +51,7 @@ export function simulate(
 }
 
 export function verify(r: RunRecord): boolean {
-  if (r.v !== 5 || !Array.isArray(r.inputs)) return false;
+  if (r.v !== 6 || !Array.isArray(r.inputs)) return false;
   for (let k = 1; k < r.inputs.length; k++) {
     if (r.inputs[k].tick < r.inputs[k - 1].tick) return false;
   }
