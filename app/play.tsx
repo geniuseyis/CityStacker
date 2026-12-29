@@ -9,6 +9,7 @@ import Animated, {
   FadeInDown,
   FadeOut,
   useAnimatedStyle,
+  useReducedMotion,
   useSharedValue,
   withRepeat,
   withSequence,
@@ -34,13 +35,13 @@ import {
   type Weather,
 } from '@/engine';
 import { useT } from '@/i18n';
+import { upper } from '@/i18n/upper';
 import { GameCanvas } from '@/render/GameCanvas';
 import { renderShareCard } from '@/render/shareCard';
-import { getTheme } from '@/render/themes';
 import { onGameFinished, rewardedReady, showRewarded } from '@/services/ads';
 import { gameFeedback, tapFeedback } from '@/services/feedback';
+import { storeAvailable } from '@/services/purchases';
 import { shareImage } from '@/services/share';
-import { craneByKey } from '@/state/cosmetics';
 import { dailySeed, todayKey } from '@/state/daily';
 import {
   markTutorialDone,
@@ -48,6 +49,7 @@ import {
   spendTokens,
   updateSettings,
   useIsPro,
+  useLook,
   useProgress,
   useSettings,
 } from '@/state/store';
@@ -76,9 +78,11 @@ export default function Play() {
   const daily = mode === 'daily' ? todayKey() : undefined;
   const settings = useSettings();
   const progress = useProgress();
-  const theme = getTheme(settings.theme);
-  const crane = craneByKey(settings.crane);
+  const { theme, skin, crane } = useLook();
   const pro = useIsPro();
+  // iOS'taki "Hareketi Azalt" açıksa oyun içi ayara bakmadan uyulur
+  const systemCalm = useReducedMotion();
+  const calm = settings.reducedMotion || systemCalm;
   // hayalet modunda rekor kaydı oyun boyunca sabit kalır (oyun içinde yeni rekor yazılsa da)
   const [ghost] = useState(() => (mode === 'ghost' ? (progress.ghosts[settings.difficulty] ?? null) : null));
 
@@ -117,6 +121,13 @@ export default function Play() {
     popTimer.current = setTimeout(() => setPopup(null), ms);
   };
 
+  // devam etmenin bir yolu yoksa boş bir teklif gösterilmez, doğrudan sonuca geçilir
+  const canPay = (g: GameState) =>
+    progress.tokens >= continueCost(g) ||
+    (pro && !freeUsed.current) ||
+    (rewardedReady() && !adUsed.current) ||
+    storeAvailable();
+
   // GameCanvas her karede en güncel halini ref üzerinden çağırır
   const onEvents = (evs: GameEvent[]) => {
     const s = game.current;
@@ -138,7 +149,7 @@ export default function Play() {
         }
       } else if (ev.type === 'over') {
         // bedava hak yok: kayıpta önce jetonla devam teklifi, olmazsa sonuç
-        const offer = !daily && canContinue(s);
+        const offer = !daily && canContinue(s) && canPay(s);
         setTimeout(() => {
           if (!offer) armResults();
           setOver({ reason: ev.reason, stage: offer ? 'offer' : 'results' });
@@ -275,13 +286,13 @@ export default function Play() {
     await new Promise((r) => setTimeout(r, 30));
     const bytes = renderShareCard({
       theme,
-      skin: settings.skin,
+      skin,
       blocks: g.blocks,
       floors: g.blocks.length,
       score: g.score.toLocaleString(t.locale),
-      unit: t('floors'),
+      unit: upper(t('floors'), t.lang),
       scoreLabel: t('score').toLowerCase(),
-      subtitle: sub,
+      subtitle: upper(sub, t.lang),
       footer: t('shareFooter'),
       footer2: t('shareFooter2'),
       bold,
@@ -308,9 +319,9 @@ export default function Play() {
           game={game}
           theme={theme}
           paused={paused}
-          skin={settings.skin}
+          skin={skin}
           crane={crane}
-          reducedMotion={settings.reducedMotion}
+          reducedMotion={calm}
           guide={!daily && (settings.guide || showTutorial)}
           demo={shotMode}
           loop={false}
@@ -326,7 +337,7 @@ export default function Play() {
         <View style={styles.hudRow} pointerEvents="box-none">
           <View style={styles.side} pointerEvents="box-none">
             <IconButton icon="pause" label={t('paused')} onPress={() => setPaused(true)} />
-            <Hearts lives={s.lives} reduced={settings.reducedMotion} />
+            <Hearts lives={s.lives} reduced={calm} />
           </View>
 
           <View
@@ -409,7 +420,12 @@ export default function Play() {
       {showTutorial && !over && !paused && <TutorialHint text={t('tutorial2')} sub={t('tutorial3')} />}
 
       {paused && (
-        <Animated.View entering={FadeIn.duration(160)} exiting={FadeOut.duration(140)} style={styles.overlay}>
+        <Animated.View
+          entering={FadeIn.duration(160)}
+          exiting={FadeOut.duration(140)}
+          style={styles.overlay}
+          accessibilityViewIsModal
+        >
           <Glass strong style={[styles.sheet, { marginBottom: insets.bottom }]}>
             <View style={{ alignItems: 'center', gap: 4 }}>
               <T v="title">{t('paused')}</T>
@@ -472,6 +488,7 @@ export default function Play() {
       {over?.stage === 'offer' && (
         <Animated.View
           entering={FadeIn.duration(220)}
+          accessibilityViewIsModal
           style={[styles.overlay, { paddingBottom: insets.bottom + space.lg }]}
         >
           <ContinueOffer
@@ -483,6 +500,7 @@ export default function Play() {
             livesLeft={MAX_CONTINUES - s.continues}
             free={pro && !freeUsed.current}
             ad={rewardedReady() && !adUsed.current}
+            shop={storeAvailable()}
             accent={theme.accent}
             active={focused}
             onBuy={() => doContinue('token')}
@@ -497,14 +515,12 @@ export default function Play() {
       {over?.stage === 'results' && (
         <Animated.View
           entering={FadeIn.duration(220)}
+          accessibilityViewIsModal
           style={[styles.overlay, { paddingBottom: insets.bottom + space.lg }]}
         >
           <Animated.View entering={FadeInDown.springify().damping(18)} style={{ width: '100%' }}>
             <Glass strong style={styles.sheet}>
-              <T
-                v="label"
-                style={{ textAlign: 'center', color: theme.accent }}
-              >
+              <T v="label" style={{ textAlign: 'center', color: theme.accent }}>
                 {t(`reason.${over.reason}` as 'reason.miss')}
               </T>
               <View style={{ alignItems: 'center' }}>

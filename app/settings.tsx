@@ -3,15 +3,16 @@ import Constants from 'expo-constants';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
 import { useRef, type ComponentProps, type ReactNode } from 'react';
-import { Alert, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Alert, Linking, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { PRIVACY_URL, SUPPORT_EMAIL } from '@/config';
 import type { Difficulty } from '@/engine';
 import { useT } from '@/i18n';
 import { ThemePreview } from '@/render/ThemePreview';
 import { THEMES, isUnlocked, type SkyTheme } from '@/render/themes';
 import { tapFeedback } from '@/services/feedback';
-import { restorePurchases } from '@/services/purchases';
-import { resetProgress, updateSettings, useIsPro, useProgress, useSettings } from '@/state/store';
+import { restorePurchases, storeAvailable } from '@/services/purchases';
+import { resetProgress, updateSettings, useIsPro, useLook, useProgress, useSettings } from '@/state/store';
 import { Button, IconButton, Press, Segmented, T, Toggle } from '@/ui/components';
 import { color, font, radius, space } from '@/ui/tokens';
 
@@ -23,7 +24,9 @@ export default function SettingsScreen() {
   const p = useProgress();
   const pro = useIsPro();
   const insets = useSafeAreaInsets();
-  const active = THEMES.find((th) => th.key === s.theme) ?? THEMES[0];
+  const look = useLook();
+  const active = look.theme;
+  const selling = storeAvailable();
 
   // ayarlar anında uygulanır; X ile çıkarken ekrana girildiği hale dönülebilsin
   const initial = useRef(s);
@@ -63,6 +66,8 @@ export default function SettingsScreen() {
     Alert.alert(t('restore'), r.ok ? (r.restored ? t('thanks') : t('restoredNone')) : t('purchaseUnavailable'));
   };
 
+  const open = (url: string) => Linking.openURL(url).catch(() => Alert.alert(t('linkFailed'), url));
+
   const diffs: { key: Difficulty; icon: IconName }[] = [
     { key: 'easy', icon: 'leaf-outline' },
     { key: 'normal', icon: 'speedometer-outline' },
@@ -80,30 +85,32 @@ export default function SettingsScreen() {
         contentContainerStyle={{ paddingBottom: insets.bottom + space.xxl, gap: space.xl }}
         showsVerticalScrollIndicator={false}
       >
-        <View style={styles.pad}>
-          <Press label={t('pro')} onPress={() => router.push('/pro')} style={styles.proCard}>
-            <LinearGradient
-              colors={['#3A2A12', '#1C1530']}
-              start={{ x: 0, y: 0 }}
-              end={{ x: 1, y: 1 }}
-              style={StyleSheet.absoluteFill}
-            />
-            <View style={styles.gem}>
-              <Ionicons name="diamond" size={18} color="#2A1A05" />
-            </View>
-            <View style={{ flex: 1 }}>
-              <T v="heading">{t('pro')}</T>
-              <T v="caption" muted>
-                {pro ? t('proActive') : t('proBanner')}
-              </T>
-            </View>
-            <Ionicons
-              name={pro ? 'checkmark-circle' : 'chevron-forward'}
-              size={20}
-              color={pro ? color.gold : color.textMuted}
-            />
-          </Press>
-        </View>
+        {(selling || pro) && (
+          <View style={styles.pad}>
+            <Press label={t('pro')} onPress={() => router.push('/pro')} style={styles.proCard}>
+              <LinearGradient
+                colors={['#3A2A12', '#1C1530']}
+                start={{ x: 0, y: 0 }}
+                end={{ x: 1, y: 1 }}
+                style={StyleSheet.absoluteFill}
+              />
+              <View style={styles.gem}>
+                <Ionicons name="diamond" size={18} color="#2A1A05" />
+              </View>
+              <View style={{ flex: 1 }}>
+                <T v="heading">{t('pro')}</T>
+                <T v="caption" muted>
+                  {pro ? t('proActive') : t('proBanner')}
+                </T>
+              </View>
+              <Ionicons
+                name={pro ? 'checkmark-circle' : 'chevron-forward'}
+                size={20}
+                color={pro ? color.gold : color.textMuted}
+              />
+            </Press>
+          </View>
+        )}
 
         <Section title={t('theme')} hint={t(`theme.${active.key}` as 'theme.dusk')}>
           <ScrollView
@@ -115,10 +122,10 @@ export default function SettingsScreen() {
               <ThemeCard
                 key={th.key}
                 theme={th}
-                selected={s.theme === th.key}
+                selected={active.key === th.key}
                 bestFloors={p.bestFloors}
                 pro={pro}
-                skin={s.skin}
+                skin={look.skin}
                 label={t(`theme.${th.key}` as 'theme.dusk')}
                 lockLabel={t('floorsLeft', { n: Math.max(0, th.unlockFloors - p.bestFloors) })}
                 selectedLabel={t('selected')}
@@ -218,16 +225,33 @@ export default function SettingsScreen() {
                 {t('privacyText')}
               </T>
             </View>
+            <View style={[styles.group, { marginTop: space.sm }]}>
+              <LinkRow
+                icon="document-text"
+                tint="#5B9DFF"
+                label={t('privacyPolicy')}
+                onPress={() => open(PRIVACY_URL)}
+              />
+              <LinkRow
+                icon="mail"
+                tint="#2FBF8F"
+                label={t('support')}
+                onPress={() => open(`mailto:${SUPPORT_EMAIL}`)}
+                last
+              />
+            </View>
           </View>
         </Section>
 
         <View style={[styles.pad, { gap: space.sm }]}>
-          <Press label={t('restore')} onPress={restore} style={styles.restore}>
-            <Ionicons name="refresh" size={18} color={color.textMuted} />
-            <T v="heading" style={{ fontSize: 15, color: color.textMuted }}>
-              {t('restore')}
-            </T>
-          </Press>
+          {selling && (
+            <Press label={t('restore')} onPress={restore} style={styles.restore}>
+              <Ionicons name="refresh" size={18} color={color.textMuted} />
+              <T v="heading" style={{ fontSize: 15, color: color.textMuted }}>
+                {t('restore')}
+              </T>
+            </Press>
+          )}
           <Press label={t('resetStats')} onPress={confirmReset} style={styles.danger}>
             <Ionicons name="refresh-circle-outline" size={20} color={color.danger} />
             <T v="heading" style={{ color: color.danger, fontSize: 15 }}>
@@ -252,6 +276,36 @@ export default function SettingsScreen() {
         </View>
       </ScrollView>
     </View>
+  );
+}
+
+function LinkRow({
+  icon,
+  tint,
+  label,
+  onPress,
+  last,
+}: {
+  icon: IconName;
+  tint: string;
+  label: string;
+  onPress: () => void;
+  last?: boolean;
+}) {
+  return (
+    <Pressable
+      accessibilityRole="link"
+      accessibilityLabel={label}
+      onPress={() => {
+        tapFeedback();
+        onPress();
+      }}
+      style={({ pressed }) => pressed && { backgroundColor: color.surface }}
+    >
+      <Row icon={icon} tint={tint} label={label} last={last}>
+        <Ionicons name="chevron-forward" size={18} color={color.textMuted} />
+      </Row>
+    </Pressable>
   );
 }
 
@@ -284,6 +338,7 @@ function ThemeCard({
     <Press
       label={label}
       disabled={!open}
+      selected={selected}
       onPress={onPress}
       style={[styles.themeCard, selected && { borderColor: theme.accent }]}
     >

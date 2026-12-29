@@ -7,11 +7,10 @@ import Animated, { FadeInDown } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useT } from '@/i18n';
 import { ThemePreview } from '@/render/ThemePreview';
-import { getTheme } from '@/render/themes';
 import { tapFeedback } from '@/services/feedback';
 import { todayKey } from '@/state/daily';
 import type { RunEntry } from '@/state/schema';
-import { useProgress, useSettings } from '@/state/store';
+import { useLook, useProgress } from '@/state/store';
 import { Button, IconButton, T } from '@/ui/components';
 import { color, font, radius, space } from '@/ui/tokens';
 
@@ -29,8 +28,7 @@ const MEDALS = [
 export default function Records() {
   const t = useT();
   const p = useProgress();
-  const { theme: themeKey } = useSettings();
-  const theme = getTheme(themeKey);
+  const { theme } = useLook();
   const insets = useSafeAreaInsets();
   const [filter, setFilter] = useState<Filter>('all');
   const heroW = useWindowDimensions().width - space.lg * 2;
@@ -117,6 +115,7 @@ export default function Records() {
                 tapFeedback();
                 setFilter(f.key);
               }}
+              hitSlop={{ top: 6, bottom: 6 }}
               style={[styles.chip, on && { backgroundColor: color.text, borderColor: color.text }]}
             >
               <T

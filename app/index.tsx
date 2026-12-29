@@ -4,15 +4,14 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useMemo, useRef, useState, type ComponentProps } from 'react';
 import { StyleSheet, View } from 'react-native';
-import Animated, { FadeIn, FadeInDown } from 'react-native-reanimated';
+import Animated, { FadeIn, FadeInDown, useReducedMotion } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { createGame, type GameState } from '@/engine';
 import { useT } from '@/i18n';
 import { GameCanvas } from '@/render/GameCanvas';
-import { getTheme } from '@/render/themes';
-import { craneByKey } from '@/state/cosmetics';
+import { storeAvailable } from '@/services/purchases';
 import { dailySeed, todayKey } from '@/state/daily';
-import { hasClaimable, useIsPro, useProgress, useSettings } from '@/state/store';
+import { hasClaimable, useIsPro, useLook, useProgress, useSettings } from '@/state/store';
 import { Button, Pill, Press, T } from '@/ui/components';
 import { color, font, radius, space } from '@/ui/tokens';
 import { WEATHER_ICON } from '@/ui/weather';
@@ -26,8 +25,8 @@ export default function Home() {
   const settings = useSettings();
   const progress = useProgress();
   const pro = useIsPro();
-  const theme = getTheme(settings.theme);
-  const crane = craneByKey(settings.crane);
+  const { theme, skin, crane } = useLook();
+  const systemCalm = useReducedMotion();
   const game = useRef<GameState>(createGame(20261106, 'normal', { weather: 'clear' }));
   const [mode, setMode] = useState<Mode>('endless');
   const [focused, setFocused] = useState(true);
@@ -46,7 +45,7 @@ export default function Home() {
   const best = progress.best[settings.difficulty];
   const ghost = progress.ghosts[settings.difficulty];
   const fmt = (n: number) => n.toLocaleString(t.locale);
-  const name = Constants.expoConfig?.name ?? 'Plumbline';
+  const name = Constants.expoConfig?.name ?? 'CityStacker';
   const badge = hasClaimable(progress);
   const canPlay = mode !== 'ghost' || !!ghost;
 
@@ -56,11 +55,11 @@ export default function Home() {
       <GameCanvas
         game={game}
         theme={theme}
-        skin={settings.skin}
+        skin={skin}
         crane={crane}
         demo
         paused={!focused}
-        reducedMotion={settings.reducedMotion}
+        reducedMotion={settings.reducedMotion || systemCalm}
         fit={0.52}
         fitTop={insets.top + 36}
       />
@@ -73,8 +72,8 @@ export default function Home() {
       />
 
       <View style={[styles.top, { paddingTop: insets.top + space.sm }]}>
-        <Press label={`${fmt(progress.tokens)} ${t('tokens')}`} onPress={() => router.push('/shop')}>
-          <Pill coin text={fmt(progress.tokens)} plus />
+        <Press label={`${fmt(progress.tokens)} ${t('tokens')}`} hitSlop={6} onPress={() => router.push('/shop')}>
+          <Pill coin text={fmt(progress.tokens)} plus={storeAvailable()} />
         </Press>
         {pro ? (
           <View style={styles.proBadge} accessibilityLabel={t('proActive')}>
@@ -83,14 +82,14 @@ export default function Home() {
               PRO
             </T>
           </View>
-        ) : (
-          <Press label={t('pro')} onPress={() => router.push('/pro')} style={styles.proBtn}>
+        ) : storeAvailable() ? (
+          <Press label={t('pro')} hitSlop={6} onPress={() => router.push('/pro')} style={styles.proBtn}>
             <Ionicons name="diamond" size={16} color={color.gold} />
             <T v="caption" style={{ color: color.gold, fontFamily: font.black, letterSpacing: 0.6 }}>
               PRO
             </T>
           </Press>
-        )}
+        ) : null}
       </View>
 
       <View style={[styles.bottom, { paddingBottom: insets.bottom + space.md }]}>
@@ -183,7 +182,8 @@ function ModeCard({
   return (
     <Press
       onPress={onPress}
-      label={title}
+      label={`${title}, ${sub}`}
+      selected={active}
       style={[
         styles.mode,
         active && { borderColor: accent, backgroundColor: 'rgba(255,255,255,0.09)' },

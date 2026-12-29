@@ -3,6 +3,7 @@ import type { Difficulty, RunRecord } from '@/engine';
 import { readJSON, writeJSON } from '@/services/storage';
 import { isOwned, type Unlock } from './cosmetics';
 import { todayKey } from './daily';
+import { allowedLook } from './look';
 import { advance, missionsFor, type Mission, type RunStats } from './missions';
 import {
   MAX_RUNS,
@@ -58,6 +59,11 @@ export function useSettings() {
 
 export function useProgress() {
   return useSyncExternalStore(subscribe, () => get().progress);
+}
+
+// kullanıcının gerçekten hakkı olan tema, kat stili ve vinç rengi
+export function useLook() {
+  return allowedLook(useSettings(), useProgress());
 }
 
 export const getSettings = () => get().settings;

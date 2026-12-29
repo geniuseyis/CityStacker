@@ -7,8 +7,7 @@ import Animated, { FadeIn, FadeInDown, ZoomIn } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useT } from '@/i18n';
 import { ThemePreview } from '@/render/ThemePreview';
-import { getTheme } from '@/render/themes';
-import { rewardedReady, showRewarded } from '@/services/ads';
+import { adsAvailable, rewardedReady, showRewarded } from '@/services/ads';
 import {
   STARTER,
   TOKEN_PACKS,
@@ -16,6 +15,7 @@ import {
   buyTokens,
   priceOf,
   restorePurchases,
+  storeAvailable,
   type TokenPack,
 } from '@/services/purchases';
 import { CRANES, SKINS, type CraneColor, type Skin } from '@/state/cosmetics';
@@ -28,8 +28,8 @@ import {
   owns,
   updateSettings,
   useIsPro,
+  useLook,
   useProgress,
-  useSettings,
 } from '@/state/store';
 import { Coin, IconButton, Press, Segmented, T } from '@/ui/components';
 import { color, font, radius, space } from '@/ui/tokens';
@@ -42,9 +42,12 @@ export default function Shop() {
   const { tab: initial } = useLocalSearchParams<{ tab?: string }>();
   const p = useProgress();
   const pro = useIsPro();
-  const settings = useSettings();
-  const theme = getTheme(settings.theme);
-  const [tab, setTab] = useState<Tab>(initial === 'style' ? 'style' : 'tokens');
+  const look = useLook();
+  const theme = look.theme;
+  // satın alma yokken sadece görünüm sekmesi kalır
+  const selling = storeAvailable();
+  const [tab, setTab] = useState<Tab>(!selling || initial === 'style' ? 'style' : 'tokens');
+  const skins = SKINS.filter((sk) => selling || 'tokens' in sk.unlock || owns(p, sk));
   const [busy, setBusy] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const adsLeft = adTokensLeft(p);
@@ -102,7 +105,13 @@ export default function Shop() {
       <View style={styles.header}>
         <View style={{ gap: 2 }}>
           <T v="title">{t('dockShop')}</T>
-          <Press label={t('balance')} onPress={() => setTab('tokens')} style={styles.balance}>
+          <Press
+            label={`${t('balance')} ${p.tokens}`}
+            onPress={() => setTab('tokens')}
+            disabled={!selling}
+            hitSlop={8}
+            style={[styles.balance, !selling && { opacity: 1 }]}
+          >
             <Coin size={16} />
             <T v="heading" style={{ fontVariant: ['tabular-nums'] }}>
               {p.tokens.toLocaleString(t.locale)}
@@ -112,16 +121,18 @@ export default function Shop() {
         <IconButton icon="close" label={t('back')} size={38} onPress={() => router.back()} />
       </View>
 
-      <View style={{ paddingHorizontal: space.lg, paddingTop: space.md }}>
-        <Segmented<Tab>
-          value={tab}
-          onChange={setTab}
-          options={[
-            { key: 'tokens', label: t('tabTokens') },
-            { key: 'style', label: t('tabStyle') },
-          ]}
-        />
-      </View>
+      {selling && (
+        <View style={{ paddingHorizontal: space.lg, paddingTop: space.md }}>
+          <Segmented<Tab>
+            value={tab}
+            onChange={setTab}
+            options={[
+              { key: 'tokens', label: t('tabTokens') },
+              { key: 'style', label: t('tabStyle') },
+            ]}
+          />
+        </View>
+      )}
 
       <ScrollView
         contentContainerStyle={{ padding: space.lg, paddingBottom: insets.bottom + space.xxl, gap: space.lg }}
@@ -162,39 +173,42 @@ export default function Shop() {
               </Press>
             )}
 
-            <View style={[styles.adRow]}>
-              <View style={[styles.adIcon]}>
-                <Ionicons name="play" size={18} color={color.gold} />
-              </View>
-              <View style={{ flex: 1 }}>
-                <T v="heading" style={{ fontSize: 15 }}>
-                  {t('watchForTokens', { n: AD_TOKENS })}
-                </T>
-                <T v="caption" faint>
-                  {adsLeft > 0 ? t('adsLeftToday', { n: adsLeft }) : t('comeBackTomorrow')}
-                </T>
-              </View>
-              <Press
-                label={t('freeTokens')}
-                disabled={adsLeft <= 0}
-                onPress={watchAd}
-                style={[styles.adBtn, { backgroundColor: theme.accent }]}
-              >
-                {busy === 'ad' ? (
-                  <ActivityIndicator color={color.accentInk} size="small" />
-                ) : (
-                  <T v="caption" style={{ color: color.accentInk, fontFamily: font.bold }}>
-                    {t('freeTokens')}
+            {adsAvailable() && (
+              <View style={styles.adRow}>
+                <View style={[styles.adIcon]}>
+                  <Ionicons name="play" size={18} color={color.gold} />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <T v="heading" style={{ fontSize: 15 }}>
+                    {t('watchForTokens', { n: AD_TOKENS })}
                   </T>
-                )}
-              </Press>
-            </View>
+                  <T v="caption" faint>
+                    {adsLeft > 0 ? t('adsLeftToday', { n: adsLeft }) : t('comeBackTomorrow')}
+                  </T>
+                </View>
+                <Press
+                  label={t('freeTokens')}
+                  disabled={adsLeft <= 0}
+                  hitSlop={6}
+                  onPress={watchAd}
+                  style={[styles.adBtn, { backgroundColor: theme.accent }]}
+                >
+                  {busy === 'ad' ? (
+                    <ActivityIndicator color={color.accentInk} size="small" />
+                  ) : (
+                    <T v="caption" style={{ color: color.accentInk, fontFamily: font.bold }}>
+                      {t('freeTokens')}
+                    </T>
+                  )}
+                </Press>
+              </View>
+            )}
 
             <View style={styles.grid}>
               {TOKEN_PACKS.map((pack, i) => (
                 <Animated.View key={pack.id} entering={FadeInDown.delay(i * 60).duration(320)} style={styles.cell}>
                   <Press
-                    label={`${pack.tokens} ${t('tokens')}`}
+                    label={`${pack.tokens} ${t('tokens')}, ${priceOf(pack)}`}
                     onPress={() => buy(pack)}
                     style={[styles.pack, pack.badge && { borderColor: theme.accent }]}
                   >
@@ -248,7 +262,7 @@ export default function Shop() {
               </Press>
             )}
 
-            <Press label={t('restore')} onPress={restore} style={styles.restore}>
+            <Press label={t('restore')} onPress={restore} hitSlop={8} style={styles.restore}>
               <T v="caption" muted style={{ fontFamily: font.semibold }}>
                 {t('restore')}
               </T>
@@ -259,16 +273,21 @@ export default function Shop() {
           </Animated.View>
         ) : (
           <Animated.View key="style" entering={FadeIn.duration(200)} style={{ gap: space.lg }}>
+            {!selling && (
+              <T v="body" muted style={{ fontSize: 14, lineHeight: 20 }}>
+                {t('earnHint')}
+              </T>
+            )}
             <T v="label" faint>
               {t('skinsTitle')}
             </T>
             <View style={styles.grid}>
-              {SKINS.map((sk, i) => (
+              {skins.map((sk, i) => (
                 <Animated.View key={sk.id} entering={FadeInDown.delay(i * 40).duration(300)} style={styles.cell}>
                   <SkinCard
                     skin={sk}
                     owned={owns(p, sk)}
-                    inUse={settings.skin === sk.key}
+                    inUse={look.skin === sk.key}
                     tokens={p.tokens}
                     onUse={() => updateSettings({ skin: sk.key })}
                     onBuy={() => {
@@ -292,7 +311,7 @@ export default function Shop() {
                   crane={cr}
                   themeCrane={theme.crane}
                   owned={owns(p, cr)}
-                  inUse={settings.crane === cr.key}
+                  inUse={look.crane.key === cr.key}
                   accent={theme.accent}
                   onUse={() => updateSettings({ crane: cr.key })}
                   onBuy={() => {
@@ -338,7 +357,7 @@ function SkinCard({
   onStarter: () => void;
 }) {
   const t = useT();
-  const theme = getTheme(useSettings().theme);
+  const { theme } = useLook();
   const { width } = useWindowDimensions();
   const w = Math.floor((width - space.lg * 2 - space.md) / 2) - 3;
   const u = skin.unlock;
@@ -348,6 +367,7 @@ function SkinCard({
     <Press
       label={t(`skin.${skin.key}` as 'skin.classic')}
       onPress={inUse ? undefined : action}
+      selected={inUse}
       style={[styles.skin, inUse && { borderColor: theme.accent }]}
     >
       <View style={styles.skinArt}>
@@ -417,6 +437,7 @@ function CraneRow({
     <Press
       label={t(`crane.${crane.key}` as 'crane.red')}
       onPress={inUse ? undefined : owned ? onUse : onBuy}
+      selected={inUse}
       style={[styles.craneRow, inUse && { borderColor: accent }]}
     >
       <View style={[styles.swatch, { backgroundColor: crane.color ?? themeCrane }]}>

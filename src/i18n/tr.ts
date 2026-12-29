@@ -98,8 +98,8 @@ export const tr = {
   restoredNone: 'Geri yüklenecek satın alım bulunamadı.',
   purchaseUnavailable: 'Mağaza şu an kullanılamıyor. Biraz sonra tekrar dene.',
   purchaseFailed: 'Satın alma tamamlanamadı.',
-  storeNote: 'Ödeme App Store ya da Google Play hesabından alınır.',
-  pro: 'Plumbline Pro',
+  storeNote: 'Ödeme mağaza hesabından alınır.',
+  pro: 'CityStacker Pro',
   proTagline: 'Reklamsız, kesintisiz kule.',
   perkNoAds: 'Reklam yok',
   perkNoAdsSub: 'Oyun sonlarında ve menülerde hiç reklam görmezsin',
@@ -188,7 +188,7 @@ export const tr = {
   share: 'Paylaş',
   shareTitle: 'Kuleni paylaş',
   shareFooter: 'Kuleni sen de dik',
-  shareFooter2: 'Plumbline · App Store ve Google Play',
+  shareFooter2: 'Vinçten bırak, kuleni yükselt',
   shareFailed: 'Paylaşım açılamadı.',
   watchAdLife: 'Reklam izle, ücretsiz devam',
   dockDaily: 'Günlük',
@@ -196,6 +196,9 @@ export const tr = {
   dockRecords: 'Rekorlar',
   dockSettings: 'Ayarlar',
   tokensAdded: '{n} jeton eklendi',
+  earnHint: 'Günlük ödüller ve görevlerle jeton kazan, kuleni kendine göre giydir.',
+  support: 'Destek',
+  linkFailed: 'Bağlantı açılamadı',
 };
 
 export type Dict = Record<keyof typeof tr, string>;

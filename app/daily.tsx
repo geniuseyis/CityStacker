@@ -6,8 +6,7 @@ import { Alert, ScrollView, StyleSheet, View } from 'react-native';
 import Animated, { FadeInDown, ZoomIn } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useT } from '@/i18n';
-import { getTheme } from '@/render/themes';
-import { rewardedReady, showRewarded } from '@/services/ads';
+import { adsAvailable, rewardedReady, showRewarded } from '@/services/ads';
 import type { MissionKind } from '@/state/missions';
 import {
   AD_TOKENS,
@@ -22,8 +21,8 @@ import {
   missionView,
   proGiftReady,
   useIsPro,
+  useLook,
   useProgress,
-  useSettings,
 } from '@/state/store';
 import { Button, Coin, IconButton, Press, T } from '@/ui/components';
 import { color, font, radius, space } from '@/ui/tokens';
@@ -46,7 +45,7 @@ export default function Daily() {
   const insets = useSafeAreaInsets();
   const p = useProgress();
   const pro = useIsPro();
-  const theme = getTheme(useSettings().theme);
+  const { theme } = useLook();
   const [toast, setToast] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -114,7 +113,7 @@ export default function Daily() {
                     big && styles.dayBig,
                   ]}
                 >
-                  <T v="caption" faint style={{ fontSize: 10 }}>
+                  <T v="caption" faint style={{ fontSize: 11 }}>
                     {d}
                   </T>
                   {done ? <Ionicons name="checkmark" size={16} color={color.mint} /> : <Coin size={big ? 18 : 14} />}
@@ -188,30 +187,33 @@ export default function Daily() {
         )}
 
         {/* reklamla jeton */}
-        <Animated.View entering={FadeInDown.delay(100).duration(320)} style={[styles.card, styles.row]}>
-          <View style={[styles.tile, { backgroundColor: color.gold + '22' }]}>
-            <Ionicons name="play" size={18} color={color.gold} />
-          </View>
-          <View style={{ flex: 1 }}>
-            <T v="heading" style={{ fontSize: 15 }}>
-              {t('watchForTokens', { n: AD_TOKENS })}
-            </T>
-            <T v="caption" faint>
-              {adsLeft > 0 ? t('adsLeftToday', { n: adsLeft }) : t('comeBackTomorrow')}
-            </T>
-          </View>
-          <Press
-            label={t('freeTokens')}
-            disabled={adsLeft <= 0 || busy}
-            onPress={() => withAd(() => flash(grantAdTokens()))}
-            style={[styles.smallBtn, { backgroundColor: theme.accent }]}
-          >
-            <Coin size={14} />
-            <T v="caption" style={{ color: color.accentInk, fontFamily: font.bold }}>
-              +{AD_TOKENS}
-            </T>
-          </Press>
-        </Animated.View>
+        {adsAvailable() && (
+          <Animated.View entering={FadeInDown.delay(100).duration(320)} style={[styles.card, styles.row]}>
+            <View style={[styles.tile, { backgroundColor: color.gold + '22' }]}>
+              <Ionicons name="play" size={18} color={color.gold} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <T v="heading" style={{ fontSize: 15 }}>
+                {t('watchForTokens', { n: AD_TOKENS })}
+              </T>
+              <T v="caption" faint>
+                {adsLeft > 0 ? t('adsLeftToday', { n: adsLeft }) : t('comeBackTomorrow')}
+              </T>
+            </View>
+            <Press
+              label={t('freeTokens')}
+              hitSlop={6}
+              disabled={adsLeft <= 0 || busy}
+              onPress={() => withAd(() => flash(grantAdTokens()))}
+              style={[styles.smallBtn, { backgroundColor: theme.accent }]}
+            >
+              <Coin size={14} />
+              <T v="caption" style={{ color: color.accentInk, fontFamily: font.bold }}>
+                +{AD_TOKENS}
+              </T>
+            </Press>
+          </Animated.View>
+        )}
 
         {/* görevler */}
         <View style={[styles.cardHead, { marginTop: space.sm }]}>
@@ -253,7 +255,8 @@ export default function Daily() {
                 <Ionicons name="checkmark-circle" size={26} color={color.mint} />
               ) : (
                 <Press
-                  label={t('claim')}
+                  label={`${t('claim')} +${m.reward}`}
+                  hitSlop={6}
                   disabled={!m.done}
                   onPress={() => flash(claimMission(m.id))}
                   style={[styles.smallBtn, { backgroundColor: m.done ? color.mint : color.surfaceStrong }]}

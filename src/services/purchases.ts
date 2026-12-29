@@ -12,19 +12,19 @@ export type TokenPack = { id: string; tokens: number; bonus?: number; price: Pri
 export type ProProduct = { id: string; plan: ProPlan; price: Price; badge?: 'popular' | 'best' };
 
 export const TOKEN_PACKS: TokenPack[] = [
-  { id: 'plumbline.tokens.5', tokens: 5, price: { usd: '$0.99', try: '₺24,99' } },
-  { id: 'plumbline.tokens.15', tokens: 15, bonus: 20, price: { usd: '$2.49', try: '₺59,99' }, badge: 'popular' },
-  { id: 'plumbline.tokens.40', tokens: 40, bonus: 35, price: { usd: '$5.99', try: '₺139,99' } },
-  { id: 'plumbline.tokens.100', tokens: 100, bonus: 50, price: { usd: '$12.99', try: '₺299,99' }, badge: 'best' },
+  { id: 'citystacker.tokens.5', tokens: 5, price: { usd: '$0.99', try: '₺24,99' } },
+  { id: 'citystacker.tokens.15', tokens: 15, bonus: 20, price: { usd: '$2.49', try: '₺59,99' }, badge: 'popular' },
+  { id: 'citystacker.tokens.40', tokens: 40, bonus: 35, price: { usd: '$5.99', try: '₺139,99' } },
+  { id: 'citystacker.tokens.100', tokens: 100, bonus: 50, price: { usd: '$12.99', try: '₺299,99' }, badge: 'best' },
 ];
 
 // tek seferlik: 30 jeton + bakır kat stili
-export const STARTER = { id: 'plumbline.starter', price: { usd: '$1.99', try: '₺49,99' } };
+export const STARTER = { id: 'citystacker.starter', price: { usd: '$1.99', try: '₺49,99' } };
 
 export const PRO_PRODUCTS: ProProduct[] = [
-  { id: 'plumbline.pro.weekly', plan: 'weekly', price: { usd: '$1.99', try: '₺49,99' } },
-  { id: 'plumbline.pro.monthly', plan: 'monthly', price: { usd: '$4.99', try: '₺119,99' }, badge: 'popular' },
-  { id: 'plumbline.pro.lifetime', plan: 'lifetime', price: { usd: '$14.99', try: '₺349,99' }, badge: 'best' },
+  { id: 'citystacker.pro.weekly', plan: 'weekly', price: { usd: '$1.99', try: '₺49,99' } },
+  { id: 'citystacker.pro.monthly', plan: 'monthly', price: { usd: '$4.99', try: '₺119,99' }, badge: 'popular' },
+  { id: 'citystacker.pro.lifetime', plan: 'lifetime', price: { usd: '$14.99', try: '₺349,99' }, badge: 'best' },
 ];
 
 const inTurkey = () => {
@@ -40,7 +40,7 @@ export type PurchaseResult = { ok: true } | { ok: false; reason: 'cancelled' | '
 
 // Mağaza hesabı (RevenueCat) bağlanana kadar:
 // - geliştirme sürümünde satın almalar taklit edilir ki akışlar denenebilsin
-// - yayın sürümünde hiçbir şey verilmez, butonlar "şu an kullanılamıyor" der
+// - yayın sürümünde hiçbir şey verilmez ve satın alma ekranları gösterilmez
 // Gerçek bağlantıda jeton/Pro sadece mağaza makbuzu sunucu tarafında doğrulandıktan
 // sonra verilir; istemci kendi kendine bakiye artırmaz.
 const SIMULATE = __DEV__;

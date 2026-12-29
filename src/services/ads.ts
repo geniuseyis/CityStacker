@@ -16,6 +16,9 @@ export function registerAdHost(l: Listener | null) {
   host = l;
 }
 
+// reklam ağı bağlı mı; değilse reklamla ilgili hiçbir düğme gösterilmez
+export const adsAvailable = () => SIMULATE;
+
 export const adsEnabled = () => !isPro();
 
 export function rewardedReady(): boolean {

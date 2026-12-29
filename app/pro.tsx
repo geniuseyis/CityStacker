@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
-import { router } from 'expo-router';
+import { Redirect, router } from 'expo-router';
 import { useState, type ComponentProps } from 'react';
 import { ActivityIndicator, Alert, Linking, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import Animated, { FadeInDown, FadeInUp } from 'react-native-reanimated';
@@ -9,7 +9,7 @@ import { PRIVACY_URL, TERMS_URL } from '@/config';
 import { useT } from '@/i18n';
 import { ThemePreview } from '@/render/ThemePreview';
 import { getTheme } from '@/render/themes';
-import { PRO_PRODUCTS, buyPro, priceOf, restorePurchases, type ProProduct } from '@/services/purchases';
+import { PRO_PRODUCTS, buyPro, priceOf, restorePurchases, storeAvailable, type ProProduct } from '@/services/purchases';
 import { PRO_GIFT } from '@/state/store';
 import { useIsPro, useProgress } from '@/state/store';
 import { IconButton, Press, T } from '@/ui/components';
@@ -19,7 +19,12 @@ type IconName = ComponentProps<typeof Ionicons>['name'];
 const GOLD = '#FFC15E';
 const HERO = 280;
 
+// mağaza bağlı değilken derin bağlantıyla da açılmasın
 export default function Pro() {
+  return storeAvailable() ? <ProScreen /> : <Redirect href="/" />;
+}
+
+function ProScreen() {
   const t = useT();
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
@@ -82,7 +87,7 @@ export default function Pro() {
             <Ionicons name="diamond" size={24} color="#2A1A05" />
           </View>
           <T v="display" style={{ fontSize: 34, lineHeight: 40, textAlign: 'center' }}>
-            Plumbline{' '}
+            CityStacker{' '}
             <T v="display" style={{ fontSize: 34, lineHeight: 40, color: GOLD }}>
               Pro
             </T>
@@ -130,7 +135,8 @@ export default function Pro() {
                 return (
                   <Press
                     key={pr.id}
-                    label={t(`plan.${pr.plan}` as 'plan.weekly')}
+                    label={`${t(`plan.${pr.plan}` as 'plan.weekly')}, ${priceOf(pr)}`}
+                    selected={on}
                     onPress={() => setPlan(pr)}
                     style={[styles.plan, on && styles.planOn]}
                   >
@@ -179,7 +185,7 @@ export default function Pro() {
         )}
 
         <View style={styles.links}>
-          <Press label={t('restore')} onPress={restore} hitSlop={6}>
+          <Press label={t('restore')} onPress={restore} hitSlop={14}>
             <T v="caption" muted style={styles.link}>
               {t('restore')}
             </T>
@@ -187,7 +193,7 @@ export default function Pro() {
           <T v="caption" faint>
             ·
           </T>
-          <Press label={t('terms')} onPress={() => Linking.openURL(TERMS_URL)} hitSlop={6}>
+          <Press label={t('terms')} onPress={() => Linking.openURL(TERMS_URL)} hitSlop={14}>
             <T v="caption" muted style={styles.link}>
               {t('terms')}
             </T>
@@ -195,7 +201,7 @@ export default function Pro() {
           <T v="caption" faint>
             ·
           </T>
-          <Press label={t('privacyPolicy')} onPress={() => Linking.openURL(PRIVACY_URL)} hitSlop={6}>
+          <Press label={t('privacyPolicy')} onPress={() => Linking.openURL(PRIVACY_URL)} hitSlop={14}>
             <T v="caption" muted style={styles.link}>
               {t('privacyPolicy')}
             </T>
@@ -258,7 +264,7 @@ const styles = StyleSheet.create({
   },
   radioDot: { width: 10, height: 10, borderRadius: 5, backgroundColor: GOLD },
   tag: { paddingHorizontal: 8, height: 20, borderRadius: 10, justifyContent: 'center', backgroundColor: GOLD },
-  tagText: { color: '#2A1A05', fontFamily: font.bold, fontSize: 10, letterSpacing: 0.3 },
+  tagText: { color: '#2A1A05', fontFamily: font.bold, fontSize: 11, letterSpacing: 0.3 },
   cta: {
     height: 58,
     borderRadius: radius.lg,
