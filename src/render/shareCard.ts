@@ -136,13 +136,13 @@ export function renderShareCard(i: CardInput): Uint8Array | null {
   c.drawRect(R(0, H - 340, W, 340), bottom);
 
   // yazılar
-  const wm = text(c, 'Plumbline', 84, 170, 72, i.bold, '#FFFFFF');
+  const wm = text(c, 'CityStacker', 84, 170, 72, i.bold, '#FFFFFF');
   c.drawRect(R(84 + wm + 6, 154, 16, 16), paint(t.accent));
-  text(c, i.subtitle.toUpperCase(), 86, 236, 32, i.semi, alpha('#FFFFFF', 0.7));
+  text(c, i.subtitle, 86, 236, 32, i.semi, alpha('#FFFFFF', 0.7));
 
   const num = String(i.floors);
   const nw = text(c, num, 76, 520, 280, i.bold, '#FFFFFF');
-  text(c, i.unit.toUpperCase(), 76 + nw + 24, 520, 64, i.bold, t.accent);
+  text(c, i.unit, 76 + nw + 24, 520, 64, i.bold, t.accent);
   text(c, `${i.score} ${i.scoreLabel}`, 86, 608, 52, i.semi, alpha('#FFFFFF', 0.85));
 
   text(c, i.footer, W / 2, H - 150, 46, i.bold, '#FFFFFF', 'center');

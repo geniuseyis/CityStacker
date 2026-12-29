@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import { useEffect, type ComponentProps, type ReactNode } from 'react';
+import { Children, useEffect, type ComponentProps, type ReactNode } from 'react';
 import {
   Pressable,
   StyleSheet,
@@ -11,7 +11,10 @@ import {
   type ViewStyle,
 } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
+import { deviceLang } from '@/i18n';
+import { dotted } from '@/i18n/upper';
 import { tapFeedback } from '@/services/feedback';
+import { useSettings } from '@/state/store';
 import { color, font, radius, space } from './tokens';
 
 type Variant = 'display' | 'title' | 'heading' | 'body' | 'label' | 'caption' | 'number';
@@ -31,15 +34,19 @@ export function T({
   muted,
   faint,
   style,
+  children,
   ...rest
 }: TextProps & { v?: Variant; muted?: boolean; faint?: boolean }) {
+  const lang = useSettings().lang ?? deviceLang();
   return (
     <Text
-      allowFontScaling={v === 'body' || v === 'caption'}
-      maxFontSizeMultiplier={1.3}
+      allowFontScaling={v !== 'display' && v !== 'number'}
+      maxFontSizeMultiplier={v === 'body' || v === 'caption' ? 1.3 : 1.2}
       style={[variants[v], { color: faint ? color.textFaint : muted ? color.textMuted : color.text }, style]}
       {...rest}
-    />
+    >
+      {v === 'label' ? Children.map(children, (c) => (typeof c === 'string' ? dotted(c, lang) : c)) : children}
+    </Text>
   );
 }
 
@@ -54,6 +61,7 @@ export function Press({
   label,
   silent,
   hitSlop,
+  selected,
 }: {
   onPress?: () => void;
   style?: StyleProp<ViewStyle>;
@@ -62,6 +70,7 @@ export function Press({
   label?: string;
   silent?: boolean;
   hitSlop?: number;
+  selected?: boolean;
 }) {
   const sc = useSharedValue(1);
   const a = useAnimatedStyle(() => ({ transform: [{ scale: sc.value }] }));
@@ -69,7 +78,7 @@ export function Press({
     <AnimatedPressable
       accessibilityRole="button"
       accessibilityLabel={label}
-      accessibilityState={{ disabled }}
+      accessibilityState={{ disabled, selected }}
       disabled={disabled}
       hitSlop={hitSlop}
       onPressIn={() => (sc.value = withSpring(0.95, { damping: 18, stiffness: 420 }))}
@@ -78,7 +87,7 @@ export function Press({
         if (!silent) tapFeedback();
         onPress?.();
       }}
-      style={[a, style, disabled && { opacity: 0.4 }]}
+      style={[a, disabled && { opacity: 0.4 }, style]}
     >
       {children}
     </AnimatedPressable>
@@ -273,6 +282,7 @@ export function Segmented<K extends string>({
                 onChange(o.key);
               }
             }}
+            hitSlop={{ top: 6, bottom: 6 }}
             style={[styles.segItem, on && styles.segOn]}
           >
             <T

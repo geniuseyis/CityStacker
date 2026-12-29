@@ -26,6 +26,7 @@ type Props = {
   livesLeft: number; // bu oyunda daha kaç hak alınabilir
   free: boolean; // Pro: oyun başına bir ücretsiz hak
   ad: boolean;
+  shop: boolean; // jeton satın alınabiliyor mu
   accent: string;
   active: boolean; // mağaza açıkken geri sayım durur
   onBuy: () => void;
@@ -103,31 +104,37 @@ export function ContinueOffer(p: Props) {
               </View>
             }
           />
-        ) : (
+        ) : p.shop ? (
           <Button
             title={t('getTokens')}
             icon="add-circle"
             onPress={armed(p.onShop)}
             style={{ backgroundColor: p.accent }}
           />
-        )}
+        ) : null}
 
         {p.ad && !p.free && (
           <Button title={t('watchAdLife')} kind="secondary" icon="play-circle-outline" onPress={armed(p.onAd)} />
         )}
 
         <View style={styles.footer}>
-          <Press label={t('balance')} onPress={armed(p.onShop)} style={styles.balance} hitSlop={6}>
+          <Press
+            label={`${t('balance')} ${p.tokens}`}
+            onPress={armed(p.onShop)}
+            disabled={!p.shop}
+            style={[styles.balance, !p.shop && { opacity: 1 }]}
+            hitSlop={8}
+          >
             <Coin size={16} />
             <T v="caption" style={{ fontFamily: font.semibold, fontVariant: ['tabular-nums'] }}>
               {p.tokens}
             </T>
-            <Ionicons name="add" size={14} color={color.textMuted} />
+            {p.shop && <Ionicons name="add" size={14} color={color.textMuted} />}
           </Press>
           <T v="caption" faint style={{ flex: 1, textAlign: 'center' }} numberOfLines={1}>
             {!p.free && !enough ? t('notEnough', { n: p.cost - p.tokens }) : t('livesLeftRun', { n: p.livesLeft })}
           </T>
-          <Press label={t('giveUp')} onPress={armed(p.onDecline)} style={styles.decline} hitSlop={6}>
+          <Press label={t('giveUp')} onPress={armed(p.onDecline)} style={styles.decline} hitSlop={8}>
             <T v="caption" muted style={{ fontFamily: font.semibold }}>
               {t('giveUp')}
             </T>
