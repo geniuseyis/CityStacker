@@ -32,5 +32,16 @@ export function isOwned(item: { id: string; unlock: Unlock }, owned: string[], p
   return owned.includes(item.id);
 }
 
+// Mağazada seçili ürün için sıradaki adım. Jeton yalnızca 'buy' durumunda harcanır.
+export type Offer = 'inUse' | 'use' | 'buy' | 'short' | 'pro' | 'starter';
+
+export function offerFor(item: { unlock: Unlock }, owned: boolean, inUse: boolean, tokens: number): Offer {
+  if (owned) return inUse ? 'inUse' : 'use';
+  const u = item.unlock;
+  if ('pro' in u) return 'pro';
+  if ('starter' in u) return 'starter';
+  return 'tokens' in u && tokens < u.tokens ? 'short' : 'buy';
+}
+
 export const skinByKey = (key: string) => SKINS.find((s) => s.key === key) ?? SKINS[0];
 export const craneByKey = (key: string) => CRANES.find((c) => c.key === key) ?? CRANES[0];

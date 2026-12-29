@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CRANES, SKINS, craneByKey, isOwned, skinByKey } from '../cosmetics';
+import { CRANES, SKINS, craneByKey, isOwned, offerFor, skinByKey } from '../cosmetics';
 import { DEFAULT_SETTINGS } from '../schema';
 
 describe('kozmetik', () => {
@@ -36,6 +36,21 @@ describe('kozmetik', () => {
 
   it('bilinmeyen vinc rengi tema rengine doner', () => {
     expect(craneByKey('yok').key).toBe('theme');
+  });
+
+  it('jeton yalnizca yeterli bakiyeyle ve sahip olunmayan urunde harcanir', () => {
+    const glass = skinByKey('glass');
+    expect(offerFor(glass, false, false, 40)).toBe('buy');
+    expect(offerFor(glass, false, false, 39)).toBe('short');
+    expect(offerFor(glass, true, false, 500)).toBe('use');
+    expect(offerFor(glass, true, true, 500)).toBe('inUse');
+  });
+
+  it('pro ve paket urunleri jetonla alinamaz', () => {
+    for (const tokens of [0, 9999]) {
+      expect(offerFor(skinByKey('gold'), false, false, tokens)).toBe('pro');
+      expect(offerFor(skinByKey('copper'), false, false, tokens)).toBe('starter');
+    }
   });
 
   it('kimlikler tekildir', () => {
