@@ -70,10 +70,10 @@ iOS ve Android için modern bir kule oyunu.
 | **Oynanış** | Gerçek sarkaç · bırakınca korunan momentum · kenarı aşan katın devrilmesi · esneyen kule · mükemmel / iyi / normal isabet ve kombo · nişan yardımı |
 | **Modlar** | Sonsuz (kolay / normal / zor) · Günün Kulesi (herkes için aynı seed ve hava) · Hayalet (rekor koşusuyla yarış) |
 | **Hava** | Açık · Rüzgârlı ×1,2 · Fırtına ×1,5 (esinti, yağmur, şimşek) · Sisli ×1,15 |
-| **Haklar** | 3 kalple başlanır; bitince jetonla devam (1, 2, 3… jeton, oyun başına en fazla 5) · reklamla bir kez ücretsiz · yanlışlıkla basmaya karşı korumalı |
-| **Günlük** | 7 günlük giriş serisi (2 → 12 jeton) · her gün 3 görev · reklam izleyerek jeton (günde 5) |
-| **Mağaza** | 4 jeton paketi · başlangıç paketi · 7 kat stili · 5 vinç rengi · Türkiye'ye yerel TL fiyatları |
-| **CityStacker Pro** | Haftalık, aylık ve ömür boyu · reklam yok · her oyunda 1 ücretsiz hak · her hafta 10 jeton · tüm gökyüzleri ve altın kat stili |
+| **Haklar** | 3 kalple başlanır; bitince jetonla devam (1, 2, 3… jeton, oyun başına en fazla 5) · yanlışlıkla basmaya karşı korumalı |
+| **Günlük** | 7 günlük giriş serisi (2 → 12 jeton) · her gün 3 görev |
+| **Mağaza** | 7 kat stili · 5 vinç rengi · başlangıç paketi · jeton paketleri · fiyatlar App Store'dan yerel para biriminde |
+| **CityStacker Pro** | Aylık, yıllık ya da ömür boyu · her oyunda 1 ücretsiz hak · her hafta 10 jeton · tüm gökyüzleri ve altın kat stili |
 | **Paylaşım** | Oyun sonunda 1080 × 1920 kule kartı, cihazda çizilir |
 | **Görünüm** | 4 gökyüzü teması (kat rekoruyla açılır) · yükseldikçe değişen gökyüzü · parallax şehir · parçacıklar · yıkılma animasyonu |
 | **Erişilebilirlik** | Hareketi azalt · ekran okuyucu etiketleri · Dynamic Type · Türkçe ve İngilizce |
@@ -134,6 +134,7 @@ flowchart LR
 | Dil | expo-localization, yerleşik TR / EN sözlükleri |
 | Test | Vitest |
 | Varlıklar | Ses, müzik ve ikon kodla üretilir (`scripts/`) |
+| Satın alma | StoreKit 2, yerel Swift modülü |
 | Derleme | EAS Build |
 
 </details>
@@ -152,6 +153,7 @@ flowchart LR
 │   ├── services/           # depolama, ses, satın alma, reklam, paylaşım
 │   ├── ui/                 # bileşenler, tasarım tokenları
 │   └── i18n/               # Türkçe ve İngilizce
+├── modules/city-store/     # StoreKit 2 köprüsü (Swift)
 ├── scripts/                # ses, müzik ve ikon üreticileri
 ├── assets/                 # ikon, açılış, ses ve müzik
 └── docs/                   # gizlilik politikası, ekran görüntüleri
@@ -170,7 +172,10 @@ flowchart LR
 - Günlük ödülde saat geri alınarak tekrar ödül toplanamaz
 - Mikrofon, Face ID, konum ya da arka plan sesi istenmez; şifresiz bağlantıya izin yok
 - iOS gizlilik bildirimi (`privacyManifests`) izleme ve veri toplama olmadığını beyan eder
-- Mağaza ve reklam bağlı değilken satın alma ve reklam ekranları yayın sürümünde görünmez
+- Satın almalar doğrudan StoreKit 2 ile yapılır (`modules/city-store`); araya sunucu ya da üçüncü taraf girmez, uygulamada gizli anahtar yoktur
+- Apple imzası doğrulanamayan işlem hiçbir şey vermez; aynı ödeme iki kez sayılmaz, kayıt diske yazılmadan ödeme kapatılmaz
+- Pro her açılışta mağazayla eşitlenir; biten ya da iade edilen alım kendiliğinden düşer
+- Mağazada ürün yoksa satın alma ekranları hiç görünmez
 - Süresi biten Pro ya da elle değiştirilen kayıt ücretli görünümü açık tutmaz (`src/state/look.ts`)
 - Bağımlılıklarda `npm audit` temiz
 
@@ -180,7 +185,7 @@ Gizlilik politikası: [geniuseyis.github.io/citystacker/privacy](https://geniuse
 
 ## Test
 
-Motor, kayıt şeması, görevler, kozmetik, renk yardımcıları ve dil sözlükleri için birim testleri var. Motorun testleri: sarkaç enerjisi ve periyodu, bırakılan katın momentumu, kusursuz kule, kenardan devrilme, kaçık katların kuleyi yıkmaması, devam hakları, rüzgârın düşen kata etkisi, her hava olayında replay doğrulaması, hayaletin rekoru birebir tekrar etmesi ve bozuk kayıtların reddedilmesi.
+Motor, kayıt şeması, satın alma, görevler, kozmetik, renk yardımcıları ve dil sözlükleri için birim testleri var. Motorun testleri: sarkaç enerjisi ve periyodu, bırakılan katın momentumu, kusursuz kule, kenardan devrilme, kaçık katların kuleyi yıkmaması, devam hakları, rüzgârın düşen kata etkisi, her hava olayında replay doğrulaması, hayaletin rekoru birebir tekrar etmesi ve bozuk kayıtların reddedilmesi.
 
 <br>
 
@@ -190,7 +195,7 @@ Motor, kayıt şeması, görevler, kozmetik, renk yardımcıları ve dil sözlü
 - [x] Hava olayları, hayalet modu, Günün Kulesi
 - [x] Günlük seri, görevler, kozmetik mağaza, paylaşım kartı
 - [x] Hak satın alma, jeton paketleri, CityStacker Pro arayüzü
-- [ ] Mağaza satın almaları (RevenueCat)
+- [x] Uygulama içi satın alma (StoreKit 2)
 - [ ] AdMob (ödüllü + geçiş), UMP onayı ve iOS ATT
 - [x] App Store hazırlığı: izinler, gizlilik bildirimi, erişilebilirlik
 - [ ] iOS cihaz testi ve mağaza görselleri
