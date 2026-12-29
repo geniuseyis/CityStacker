@@ -1,5 +1,5 @@
-/* Uygulama ikonu, android adaptive katmanları ve açılış görselini çizer.
- * Oyundaki blok çizimiyle aynı dili kullanır (canvaskit = Skia'nın wasm hali).
+/* Uygulama ikonunu boyutlar, android adaptive katmanları ve açılış görselini çizer.
+ * Çizimler oyundaki blokla aynı dili kullanır (canvaskit = Skia'nın wasm hali).
  * Çalıştır:  node scripts/gen-icon.js
  */
 const fs = require('fs');
@@ -162,14 +162,11 @@ CanvasKitInit({ locateFile: (f) => require.resolve('canvaskit-wasm/bin/' + f) })
 
   console.log('İkonlar çiziliyor →', OUT);
 
-  // iOS / genel ikon: tam dolu, saydamlık yok
+  // iOS / genel ikon: hazır logo (scripts/logo.png) 1024'e indirilir, saydamlık yok
+  const logo = CK.MakeImageFromEncoded(fs.readFileSync(path.join(__dirname, 'logo.png'))).makeCopyWithDefaultMipmaps();
   save('icon.png', 1024, 1024, (c, w, h) => {
-    sky(c, w, h);
-    const ground = paint('#5B6670');
-    c.drawRect(CK.XYWHRect(0, h * 0.86, w, h * 0.14), ground);
-    c.drawRect(CK.XYWHRect(0, h * 0.86, w, 6), paint('#D5DBE0'));
-    // iki büyük kat: küçük boyutta da vinç ve bırakma anı seçilsin
-    mark(c, w / 2, h * 0.86, 312, { lineTop: -10, stack: 1, gap: 0.26, swing: 0.2 });
+    const from = CK.XYWHRect(0, 0, logo.width(), logo.height());
+    c.drawImageRectCubic(logo, from, CK.XYWHRect(0, 0, w, h), 1 / 3, 1 / 3, new CK.Paint());
   });
 
   // android adaptive: arka plan + güvenli alanda ön plan
