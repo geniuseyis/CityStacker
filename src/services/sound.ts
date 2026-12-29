@@ -56,7 +56,12 @@ export async function initSound() {
   if (ready) return;
   ready = true;
   try {
-    await setAudioModeAsync({ playsInSilentMode: true });
+    // sessiz anahtarına uyar, kullanıcının kendi müziğini kesmez, arka planda çalmaz
+    await setAudioModeAsync({
+      playsInSilentMode: false,
+      interruptionMode: 'mixWithOthers',
+      shouldPlayInBackground: false,
+    });
   } catch {
     /* yok say */
   }
