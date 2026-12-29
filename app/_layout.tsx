@@ -15,13 +15,16 @@ import { AppState } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { initSound, pauseMusic, setMusicEnabled, setSoundEnabled, startMusic } from '@/services/sound';
-import { getSettings, useSettings } from '@/state/store';
+import { getSettings, settleHeldRun, useSettings } from '@/state/store';
 import { AdHost } from '@/ui/AdHost';
 import { color } from '@/ui/tokens';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 SplashScreen.setOptions({ duration: 350, fade: true });
 SystemUI.setBackgroundColorAsync(color.bg).catch(() => {});
+
+// önceki oturumda yarıda kalan koşunun skoru
+settleHeldRun();
 
 export default function RootLayout() {
   const [loaded, error] = useFonts({

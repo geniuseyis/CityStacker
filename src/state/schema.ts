@@ -1,4 +1,5 @@
 import type { Difficulty, Input, RunRecord, Weather } from '@/engine';
+import type { RunStats } from './missions';
 
 // Diskten gelen her şey güvenilmez kabul edilir: tip kontrolü + sınırlar.
 
@@ -18,6 +19,13 @@ export type Settings = {
 };
 
 export type RunEntry = { score: number; floors: number; difficulty: Difficulty; ts: number; daily?: string };
+
+// biten ya da yarıda kalan bir koşunun kaydedilecek özeti
+export type RunResult = RunStats & {
+  difficulty: Difficulty;
+  dailyKey?: string;
+  record: RunRecord | null; // rekor kırılırsa hayalet olarak saklanır
+};
 
 export type ProPlan = 'weekly' | 'monthly' | 'lifetime';
 
@@ -171,6 +179,24 @@ export function parseRecord(v: unknown): RunRecord | null {
     inputs,
     score: int(v.score, 0),
     floors: int(v.floors, 0, 100000),
+  };
+}
+
+// uygulama kapanmadan önce kenara yazılan koşu (bkz. store/holdRun)
+export function parseHeldRun(v: unknown): RunResult | null {
+  if (!isObj(v) || !WEATHERS.includes(v.weather as Weather)) return null;
+  const dailyKey = date(v.dailyKey);
+  return {
+    score: int(v.score, 0),
+    floors: int(v.floors, 0, 100000),
+    perfects: int(v.perfects, 0, 100000),
+    perfectStreak: int(v.perfectStreak, 0, 100000),
+    daily: !!dailyKey,
+    ...(dailyKey ? { dailyKey } : null),
+    weather: v.weather as Weather,
+    ghostBeaten: bool(v.ghostBeaten, false),
+    difficulty: diff(v.difficulty, 'normal'),
+    record: parseRecord(v.record),
   };
 }
 

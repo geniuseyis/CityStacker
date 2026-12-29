@@ -91,3 +91,23 @@ describe('replay', () => {
     expect(g.s.events).toHaveLength(0);
   });
 });
+
+describe('yarida birakilan oyun', () => {
+  it('havadaki kat kayda girmez, hayalet ayni kat sayisinda kalir', () => {
+    const s = createGame(21, 'normal', { weather: 'clear' });
+    while (s.blocks.length < 4) {
+      const d = predictOffset(s);
+      if (d !== null && Math.abs(d) < 4) drop(s);
+      step(s);
+    }
+    drop(s);
+    step(s);
+    expect(s.phase).toBe('dropping');
+    const r = toRecord(s);
+    expect(r.inputs.length).toBe(s.inputs.length - 1);
+    const g = makeGhost(r);
+    for (let i = 0; i < 120 * 60; i++) stepGhost(g);
+    expect(g.s.blocks.length).toBe(4);
+    expect(g.s.score).toBe(r.score);
+  });
+});

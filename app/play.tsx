@@ -3,7 +3,7 @@ import { useTypeface } from '@shopify/react-native-skia';
 import { getRandomBytes } from 'expo-crypto';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, AppState, BackHandler, Pressable, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Alert, AppState, BackHandler, Platform, Pressable, StyleSheet, View } from 'react-native';
 import Animated, {
   FadeIn,
   FadeInDown,
@@ -43,7 +43,10 @@ import { gameFeedback, tapFeedback } from '@/services/feedback';
 import { storeAvailable } from '@/services/purchases';
 import { shareImage } from '@/services/share';
 import { dailySeed, todayKey } from '@/state/daily';
+import type { RunResult } from '@/state/schema';
 import {
+  dropHeldRun,
+  holdRun,
   markTutorialDone,
   recordRun,
   spendTokens,
@@ -55,12 +58,16 @@ import {
 } from '@/state/store';
 import { ContinueOffer } from '@/ui/ContinueOffer';
 import { Button, Glass, IconButton, T } from '@/ui/components';
+import { leave } from '@/ui/nav';
 import { color, font, radius, space } from '@/ui/tokens';
 import { WEATHER_ICON } from '@/ui/weather';
 
 type Popup = { id: number; text: string; tone: 'perfect' | 'good' };
 type Hud = { score: number; floors: number; combo: number };
-type Over = { reason: OverReason; stage: 'offer' | 'results' };
+type Over = { reason: OverReason; stage: 'offer' | 'results'; newBest: boolean };
+
+// üst göstergelerin yüksekliği: duraklat düğmesi + kalpler ve altındaki boşluk
+const HUD_H = 76;
 
 function randomSeed() {
   const b = getRandomBytes(4);
@@ -75,7 +82,6 @@ export default function Play() {
   const shotMode = __DEV__ && auto === '1';
   const shotWeather =
     shotMode && ['clear', 'windy', 'storm', 'fog'].includes(weather ?? '') ? (weather as Weather) : undefined;
-  const daily = mode === 'daily' ? todayKey() : undefined;
   const settings = useSettings();
   const progress = useProgress();
   const { theme, skin, crane } = useLook();
@@ -86,20 +92,27 @@ export default function Play() {
   // hayalet modunda rekor kaydı oyun boyunca sabit kalır (oyun içinde yeni rekor yazılsa da)
   const [ghost] = useState(() => (mode === 'ghost' ? (progress.ghosts[settings.difficulty] ?? null) : null));
 
+  // gün oyun başlarken sabitlenir: gece yarısını geçen koşu başladığı güne yazılır
+  const day = useRef<string | undefined>(undefined);
   const newGame = () => {
-    if (daily) return createGame(dailySeed(daily), 'normal');
+    day.current = mode === 'daily' ? todayKey() : undefined;
+    if (day.current) return createGame(dailySeed(day.current), 'normal');
     // hayalet: aynı seed ve hava, aynı başlangıç koşulları
     if (ghost) return createGame(ghost.seed, ghost.difficulty, { weather: ghost.weather });
-    return createGame(randomSeed(), settings.difficulty, { weather: shotWeather });
+    // ilk oyun hep açık havada: rüzgâr ve fırtına öğrenirken karşısına çıkmasın
+    const weather = shotWeather ?? (progress.games === 0 ? 'clear' : undefined);
+    return createGame(randomSeed(), settings.difficulty, { weather });
   };
   const game = useRef<GameState>(null as unknown as GameState);
   if (!game.current) game.current = newGame();
+  const daily = day.current;
 
   const [hud, setHud] = useState<Hud>({ score: 0, floors: 0, combo: 0 });
   const [popup, setPopup] = useState<Popup | null>(null);
   const [paused, setPaused] = useState(false);
   const [over, setOver] = useState<Over | null>(null);
   const [focused, setFocused] = useState(true);
+  const [awake, setAwake] = useState(true); // uygulama önde mi
   const freeUsed = useRef(false); // Pro: oyun başına bir ücretsiz hak
   const adUsed = useRef(false); // reklamla devam: oyun başına bir kez
   const streak = useRef({ now: 0, best: 0 }); // üst üste mükemmel (görevler için)
@@ -150,9 +163,10 @@ export default function Play() {
       } else if (ev.type === 'over') {
         // bedava hak yok: kayıpta önce jetonla devam teklifi, olmazsa sonuç
         const offer = !daily && canContinue(s) && canPay(s);
+        const newBest = !offer && finalize();
         setTimeout(() => {
           if (!offer) armResults();
-          setOver({ reason: ev.reason, stage: offer ? 'offer' : 'results' });
+          setOver({ reason: ev.reason, stage: offer ? 'offer' : 'results', newBest });
         }, 450);
         if (!offer) onGameFinished();
       }
@@ -169,12 +183,9 @@ export default function Play() {
     if (Date.now() >= resultsAt.current) fn();
   };
 
-  const finalize = () => {
-    if (recorded.current) return;
+  const summary = (): RunResult => {
     const s = game.current;
-    if (s.phase !== 'over') return;
-    recorded.current = true;
-    recordRun({
+    return {
       score: s.score,
       floors: s.blocks.length,
       perfects: s.perfects,
@@ -185,13 +196,22 @@ export default function Play() {
       difficulty: s.difficulty,
       ghostBeaten: !!ghost && s.blocks.length > ghost.floors,
       record: toRecord(s),
-    });
+    };
   };
 
-  // ekrandan çıkarken (oyun bitmişse) skoru kaydet
+  // Skoru bir kez kaydeder, rekor kırıldıysa true döner. Sonuç ekranı açılırken çağrılır;
+  // yarıda bırakılan oyunun puanı da burada yazılır.
+  const finalize = (): boolean => {
+    if (recorded.current || !game.current.blocks.length) return false;
+    recorded.current = true;
+    dropHeldRun();
+    return recordRun(summary()).newBest;
+  };
+
+  // ekrandan çıkarken kaydedilmemiş skor kalmasın
   const finalizeRef = useRef(finalize);
   finalizeRef.current = finalize;
-  useEffect(() => () => finalizeRef.current(), []);
+  useEffect(() => () => void finalizeRef.current(), []);
 
   useEffect(() => {
     if (!intro) return;
@@ -199,10 +219,17 @@ export default function Play() {
     return () => clearTimeout(id);
   }, [intro]);
 
-  // arka plana geçince otomatik duraklat
+  // arka plana geçince duraklat ve skoru kenara yaz: uygulama kapatılırsa kaybolmaz
+  const holdRef = useRef(() => {});
+  holdRef.current = () => {
+    if (!recorded.current && game.current.blocks.length) holdRun(summary());
+  };
   useEffect(() => {
     const sub = AppState.addEventListener('change', (st) => {
-      if (st !== 'active' && game.current.phase !== 'over') setPaused(true);
+      setAwake(st === 'active');
+      if (st === 'active') return;
+      if (game.current.phase !== 'over') setPaused(true);
+      holdRef.current();
     });
     return () => sub.remove();
   }, []);
@@ -243,21 +270,22 @@ export default function Play() {
 
   const exit = () => {
     finalize();
-    router.back();
+    leave();
   };
 
   const s = game.current;
 
   const doContinue = async (via: 'token' | 'ad' | 'free') => {
     const g = game.current;
-    if (!canContinue(g)) return;
+    if (recorded.current || !canContinue(g)) return;
     if (via === 'token') {
       if (!spendTokens(continueCost(g))) return;
     } else if (via === 'free') {
       if (!pro || freeUsed.current) return;
       freeUsed.current = true;
     } else {
-      if (adUsed.current || !(await showRewarded())) return;
+      // reklam sürerken süre dolup sonuç yazıldıysa oyun yeniden açılmaz
+      if (adUsed.current || !(await showRewarded()) || recorded.current) return;
       adUsed.current = true;
     }
     continueRun(g);
@@ -267,7 +295,8 @@ export default function Play() {
 
   const toResults = () => {
     armResults();
-    setOver((o) => (o ? { ...o, stage: 'results' } : o));
+    const newBest = finalize();
+    setOver((o) => (o ? { ...o, stage: 'results', newBest } : o));
     onGameFinished();
   };
 
@@ -325,6 +354,7 @@ export default function Play() {
           guide={!daily && (settings.guide || showTutorial)}
           demo={shotMode}
           loop={false}
+          clear={insets.top + space.sm + HUD_H}
           ghost={ghost}
           onGhostFloors={setGhostFloors}
           onEvents={onEvents}
@@ -340,13 +370,10 @@ export default function Play() {
             <Hearts lives={s.lives} reduced={calm} />
           </View>
 
-          <View
-            style={styles.floorsBox}
-            pointerEvents="none"
-            accessible
-            accessibilityLabel={`${hud.floors} ${t('floors')}`}
-          >
-            <T style={styles.floorsNum}>{hud.floors}</T>
+          <View style={styles.floorsBox} pointerEvents="none" accessible accessibilityLabel={t.floors(hud.floors)}>
+            <T allowFontScaling={false} style={styles.floorsNum}>
+              {hud.floors}
+            </T>
             <ComboMeter game={game} tint={comboRatio >= 0.8 ? color.mint : theme.accent} />
           </View>
 
@@ -430,7 +457,7 @@ export default function Play() {
             <View style={{ alignItems: 'center', gap: 4 }}>
               <T v="title">{t('paused')}</T>
               <T v="caption" faint>
-                {hud.floors} {t('floors').toLowerCase()} · {fmt(hud.score)}
+                {t.floors(hud.floors)} · {fmt(hud.score)}
               </T>
             </View>
             <View style={styles.quick}>
@@ -502,7 +529,7 @@ export default function Play() {
             ad={rewardedReady() && !adUsed.current}
             shop={storeAvailable()}
             accent={theme.accent}
-            active={focused}
+            active={focused && awake}
             onBuy={() => doContinue('token')}
             onFree={() => doContinue('free')}
             onAd={() => doContinue('ad')}
@@ -525,20 +552,14 @@ export default function Play() {
               </T>
               <View style={{ alignItems: 'center' }}>
                 <T style={styles.bigScore}>{fmt(s.score)}</T>
-                {s.score > 0 &&
-                  s.score >
-                    (daily
-                      ? progress.daily?.date === daily
-                        ? progress.daily.best
-                        : 0
-                      : progress.best[s.difficulty]) && (
-                    <View style={[styles.badge, { backgroundColor: color.gold }]}>
-                      <Ionicons name="trophy" size={13} color={color.accentInk} />
-                      <T v="label" style={{ color: color.accentInk }}>
-                        {t('newBest')}
-                      </T>
-                    </View>
-                  )}
+                {over.newBest && (
+                  <View style={[styles.badge, { backgroundColor: color.gold }]}>
+                    <Ionicons name="trophy" size={13} color={color.accentInk} />
+                    <T v="label" style={{ color: color.accentInk }}>
+                      {t('newBest')}
+                    </T>
+                  </View>
+                )}
               </View>
 
               <View style={styles.stats}>
@@ -574,7 +595,11 @@ export default function Play() {
                   {sharing ? (
                     <ActivityIndicator color={color.text} />
                   ) : (
-                    <Ionicons name="share-social-outline" size={22} color={color.text} />
+                    <Ionicons
+                      name={Platform.OS === 'ios' ? 'share-outline' : 'share-social-outline'}
+                      size={22}
+                      color={color.text}
+                    />
                   )}
                 </Pressable>
                 <Button

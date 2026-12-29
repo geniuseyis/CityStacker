@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseProgress, parseRecord } from '../schema';
+import { parseHeldRun, parseProgress, parseRecord } from '../schema';
 
 const rec = (over: object = {}) => ({
   v: 5,
@@ -70,5 +70,33 @@ describe('parseRecord', () => {
   it('zorlugu tutan hayalet yuklenir', () => {
     const p = parseProgress({ ghosts: { normal: rec() } });
     expect(p.ghosts.normal?.seed).toBe(42);
+  });
+});
+
+describe('kenara yazilan kosu', () => {
+  const held = (over: object = {}) => ({
+    score: 369,
+    floors: 3,
+    perfects: 1,
+    perfectStreak: 1,
+    weather: 'storm',
+    ghostBeaten: false,
+    difficulty: 'normal',
+    record: rec(),
+    ...over,
+  });
+
+  it('kapanan uygulamadaki skor geri okunur', () => {
+    expect(parseHeldRun(JSON.parse(JSON.stringify(held())))).toEqual({ ...held(), daily: false });
+  });
+
+  it('gunun kulesi basladigi gune yazilir', () => {
+    expect(parseHeldRun(held({ dailyKey: '2026-12-29' }))).toMatchObject({ daily: true, dailyKey: '2026-12-29' });
+    expect(parseHeldRun(held({ dailyKey: 'yarin' }))).toMatchObject({ daily: false });
+  });
+
+  it('bozuk kayit yok sayilir', () => {
+    for (const v of [undefined, null, 5, [], {}, held({ weather: 'kar' })]) expect(parseHeldRun(v)).toBeNull();
+    expect(parseHeldRun(held({ score: -4, record: 'x' }))).toMatchObject({ score: 0, record: null });
   });
 });

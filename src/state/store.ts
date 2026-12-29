@@ -1,24 +1,26 @@
 import { useSyncExternalStore } from 'react';
-import type { Difficulty, RunRecord } from '@/engine';
-import { readJSON, writeJSON } from '@/services/storage';
+import { readJSON, removeKey, writeJSON } from '@/services/storage';
 import { isOwned, type Unlock } from './cosmetics';
 import { todayKey } from './daily';
 import { allowedLook } from './look';
-import { advance, missionsFor, type Mission, type RunStats } from './missions';
+import { advance, missionsFor, type Mission } from './missions';
 import {
   MAX_RUNS,
   MAX_TOKENS,
   isProActive,
+  parseHeldRun,
   parseProgress,
   parseSettings,
   type ProPlan,
   type Progress,
   type RunEntry,
+  type RunResult,
   type Settings,
 } from './schema';
 
 const K_SETTINGS = 'settings.v2';
 const K_PROGRESS = 'progress.v2';
+const K_HELD = 'held.v1';
 
 const DAY = 24 * 60 * 60 * 1000;
 
@@ -237,11 +239,17 @@ export function markTutorialDone() {
 
 /* ---------------------------- oyun sonu ---------------------------- */
 
-export type RunResult = RunStats & {
-  difficulty: Difficulty;
-  dailyKey?: string;
-  record: RunRecord | null; // rekor kırılırsa hayalet olarak saklanır
-};
+// Uygulama arkaya geçince süren koşu kenara yazılır. Kullanıcı uygulamayı kapatırsa
+// skor bir sonraki açılışta işlenir; oyun normal biterse kenardaki kayıt silinir.
+export const holdRun = (r: RunResult) => writeJSON(K_HELD, r);
+export const dropHeldRun = () => removeKey(K_HELD);
+
+export function settleHeldRun() {
+  const r = readJSON(K_HELD, parseHeldRun);
+  if (!r) return;
+  dropHeldRun();
+  recordRun(r);
+}
 
 export function recordRun(r: RunResult): { newBest: boolean } {
   const p = get().progress;

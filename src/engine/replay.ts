@@ -11,13 +11,16 @@ export type RunRecord = {
   floors: number;
 };
 
+// Oyun yarıda bırakıldıysa havadaki kat sayılmaz, onu bırakan girdi kayda girmez.
 export function toRecord(s: GameState): RunRecord {
+  const inputs = s.inputs.slice();
+  if (s.phase === 'dropping') inputs.pop();
   return {
     v: 5,
     seed: s.seed,
     difficulty: s.difficulty,
     weather: s.weather,
-    inputs: s.inputs.slice(),
+    inputs,
     score: s.score,
     floors: s.blocks.length,
   };
