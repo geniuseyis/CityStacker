@@ -147,6 +147,7 @@ export default function Play() {
     for (const ev of evs) {
       gameFeedback(ev);
       if (ev.type === 'land') {
+        holdRef.current();
         const sr = streak.current;
         sr.now = ev.grade === 'perfect' ? sr.now + 1 : 0;
         sr.best = Math.max(sr.best, sr.now);
@@ -219,7 +220,8 @@ export default function Play() {
     return () => clearTimeout(id);
   }, [intro]);
 
-  // arka plana geçince duraklat ve skoru kenara yaz: uygulama kapatılırsa kaybolmaz
+  // skor her katta ve arka plana geçerken kenara yazılır: uygulama kapanırsa ya da
+  // çökerse kaybolmaz
   const holdRef = useRef(() => {});
   holdRef.current = () => {
     if (!recorded.current && game.current.blocks.length) holdRun(summary());
