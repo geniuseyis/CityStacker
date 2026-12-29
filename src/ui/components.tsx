@@ -1,8 +1,9 @@
 import { Ionicons } from '@expo/vector-icons';
-import { Children, useEffect, type ComponentProps, type ReactNode } from 'react';
+import type { ComponentProps, ReactNode } from 'react';
 import {
   Pressable,
   StyleSheet,
+  Switch,
   Text,
   View,
   type StyleProp,
@@ -10,23 +11,20 @@ import {
   type TextStyle,
   type ViewStyle,
 } from 'react-native';
-import Animated, { useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
-import { deviceLang } from '@/i18n';
-import { dotted } from '@/i18n/upper';
+import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 import { tapFeedback } from '@/services/feedback';
-import { useSettings } from '@/state/store';
 import { color, font, radius, space } from './tokens';
 
 type Variant = 'display' | 'title' | 'heading' | 'body' | 'label' | 'caption' | 'number';
 
 const variants: Record<Variant, TextStyle> = {
-  display: { fontFamily: font.black, fontSize: 44, letterSpacing: -1.2, lineHeight: 48 },
-  title: { fontFamily: font.bold, fontSize: 26, letterSpacing: -0.5 },
-  heading: { fontFamily: font.semibold, fontSize: 17, letterSpacing: -0.2 },
-  body: { fontFamily: font.regular, fontSize: 15, lineHeight: 22 },
-  label: { fontFamily: font.semibold, fontSize: 12, letterSpacing: 1.2, textTransform: 'uppercase' },
-  caption: { fontFamily: font.medium, fontSize: 12 },
-  number: { fontFamily: font.bold, fontSize: 22, fontVariant: ['tabular-nums'], letterSpacing: -0.3 },
+  display: { fontWeight: font.bold, fontSize: 36, lineHeight: 42 },
+  title: { fontWeight: font.bold, fontSize: 28 },
+  heading: { fontWeight: font.semibold, fontSize: 17 },
+  body: { fontWeight: font.regular, fontSize: 16, lineHeight: 22 },
+  label: { fontWeight: font.semibold, fontSize: 14 },
+  caption: { fontWeight: font.regular, fontSize: 13 },
+  number: { fontWeight: font.bold, fontSize: 22, fontVariant: ['tabular-nums'] },
 };
 
 export function T({
@@ -34,19 +32,15 @@ export function T({
   muted,
   faint,
   style,
-  children,
   ...rest
 }: TextProps & { v?: Variant; muted?: boolean; faint?: boolean }) {
-  const lang = useSettings().lang ?? deviceLang();
   return (
     <Text
       allowFontScaling={v !== 'display' && v !== 'number'}
       maxFontSizeMultiplier={v === 'body' || v === 'caption' ? 1.3 : 1.2}
       style={[variants[v], { color: faint ? color.textFaint : muted ? color.textMuted : color.text }, style]}
       {...rest}
-    >
-      {v === 'label' ? Children.map(children, (c) => (typeof c === 'string' ? dotted(c, lang) : c)) : children}
-    </Text>
+    />
   );
 }
 
@@ -129,7 +123,7 @@ export function Button({
       ]}
     >
       {icon && <Ionicons name={icon} size={20} color={fg} />}
-      <T v="heading" style={{ color: fg, fontFamily: primary ? font.bold : font.semibold }}>
+      <T v="heading" style={{ color: fg, fontWeight: primary ? font.bold : font.semibold }}>
         {title}
       </T>
       {right}
@@ -142,34 +136,33 @@ export function IconButton({
   onPress,
   label,
   size = 44,
+  floating,
 }: {
   icon: IconName;
   onPress?: () => void;
   label: string;
   size?: number;
+  floating?: boolean; // oyun sahnesinin üstünde
 }) {
   return (
     <Press
       label={label}
       onPress={onPress}
       hitSlop={6}
-      style={[styles.icon, { width: size, height: size, borderRadius: size / 2 }]}
+      style={[
+        styles.icon,
+        { width: size, height: size, borderRadius: size / 2 },
+        floating && { backgroundColor: color.floating },
+      ]}
     >
       <Ionicons name={icon} size={size * 0.46} color={color.text} />
     </Press>
   );
 }
 
-export function Glass({
-  style,
-  children,
-  strong,
-}: {
-  style?: StyleProp<ViewStyle>;
-  children: ReactNode;
-  strong?: boolean;
-}) {
-  return <View style={[styles.glass, strong && styles.glassStrong, style]}>{children}</View>;
+// oyunun üstünde açılan beyaz panel
+export function Panel({ style, children }: { style?: StyleProp<ViewStyle>; children: ReactNode }) {
+  return <View style={[styles.panel, style]}>{children}</View>;
 }
 
 // jeton: iç halkalı küçük altın para
@@ -218,43 +211,33 @@ export function Pill({
   return (
     <View style={styles.pill} accessible accessibilityLabel={label ?? text}>
       {coin && <Coin size={16} />}
-      {icon && <Ionicons name={icon} size={14} color={tint ?? color.gold} />}
-      <T v="caption" style={{ fontFamily: font.semibold, fontVariant: ['tabular-nums'] }}>
+      {icon && <Ionicons name={icon} size={14} color={tint ?? color.accent} />}
+      <T v="caption" style={{ fontWeight: font.semibold, fontVariant: ['tabular-nums'] }}>
         {text}
       </T>
       {plus && (
         <View style={styles.pillPlus}>
-          <Ionicons name="add" size={12} color={color.accentInk} />
+          <Ionicons name="add" size={12} color={color.goldInk} />
         </View>
       )}
     </View>
   );
 }
 
+// iPhone'un kendi anahtarı
 export function Toggle({ value, onChange, label }: { value: boolean; onChange: (v: boolean) => void; label: string }) {
-  const x = useSharedValue(value ? 1 : 0);
-  useEffect(() => {
-    x.value = withTiming(value ? 1 : 0, { duration: 180 });
-  }, [value, x]);
-  const knob = useAnimatedStyle(() => ({ transform: [{ translateX: x.value * 20 }] }));
-  // kapalıyken görünür gri iz, açılınca üstüne vurgu rengi solarak gelir
-  const track = useAnimatedStyle(() => ({ opacity: x.value }));
   return (
-    <Pressable
-      accessibilityRole="switch"
+    <Switch
       accessibilityLabel={label}
-      accessibilityState={{ checked: value }}
-      onPress={() => {
+      value={value}
+      onValueChange={(v) => {
         tapFeedback();
-        onChange(!value);
+        onChange(v);
       }}
-      hitSlop={8}
-      style={styles.toggle}
-    >
-      <View style={[StyleSheet.absoluteFill, styles.toggleOff]} />
-      <Animated.View style={[StyleSheet.absoluteFill, styles.toggleOn, track]} />
-      <Animated.View style={[styles.knob, knob]} />
-    </Pressable>
+      trackColor={{ true: '#34C759', false: color.track }}
+      thumbColor="#FFFFFF"
+      ios_backgroundColor={color.track}
+    />
   );
 }
 
@@ -287,7 +270,7 @@ export function Segmented<K extends string>({
           >
             <T
               v="caption"
-              style={{ fontFamily: on ? font.bold : font.medium, color: on ? color.accentInk : color.textMuted }}
+              style={{ fontWeight: on ? font.bold : font.medium, color: on ? color.text : color.textMuted }}
             >
               {o.label}
             </T>
@@ -300,7 +283,7 @@ export function Segmented<K extends string>({
 
 const styles = StyleSheet.create({
   btn: {
-    height: 58,
+    height: 54,
     borderRadius: radius.lg,
     paddingHorizontal: space.xl,
     flexDirection: 'row',
@@ -308,44 +291,19 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: space.sm,
   },
-  btnPrimary: {
-    backgroundColor: color.accent,
-    shadowColor: color.accent,
-    shadowOpacity: 0.45,
-    shadowRadius: 18,
-    shadowOffset: { width: 0, height: 8 },
-    elevation: 8,
-  },
-  btnSecondary: {
-    backgroundColor: color.surfaceStrong,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: color.borderStrong,
-  },
+  btnPrimary: { backgroundColor: color.accent },
+  btnSecondary: { backgroundColor: color.surfaceStrong },
   btnGhost: { backgroundColor: 'transparent' },
-  icon: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: 'rgba(11,15,26,0.45)',
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: color.borderStrong,
-  },
-  glass: {
-    backgroundColor: 'rgba(16,20,34,0.78)',
-    borderRadius: radius.xl,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: color.borderStrong,
-  },
-  glassStrong: { backgroundColor: 'rgba(14,18,30,0.94)' },
+  icon: { alignItems: 'center', justifyContent: 'center', backgroundColor: color.surfaceStrong },
+  panel: { backgroundColor: color.surface, borderRadius: radius.xl },
   pill: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
     paddingHorizontal: 12,
-    height: 32,
+    height: 36,
     borderRadius: radius.pill,
-    backgroundColor: 'rgba(11,15,26,0.5)',
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: color.borderStrong,
+    backgroundColor: color.floating,
   },
   pillPlus: {
     width: 18,
@@ -356,29 +314,14 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     backgroundColor: color.gold,
   },
-  toggle: { width: 48, height: 28, borderRadius: 14, overflow: 'hidden', justifyContent: 'center' },
-  toggleOn: { backgroundColor: color.accent, borderRadius: 14 },
-  toggleOff: { backgroundColor: 'rgba(255,255,255,0.22)', borderRadius: 14 },
-  knob: {
-    width: 22,
-    height: 22,
-    borderRadius: 11,
-    marginLeft: 3,
-    backgroundColor: '#FFFFFF',
+  seg: { flexDirection: 'row', backgroundColor: '#E3E3E9', borderRadius: radius.sm, padding: 2 },
+  segItem: { flex: 1, height: 34, alignItems: 'center', justifyContent: 'center', borderRadius: 7 },
+  segOn: {
+    backgroundColor: color.surface,
     shadowColor: '#000',
-    shadowOpacity: 0.25,
+    shadowOpacity: 0.12,
     shadowRadius: 3,
     shadowOffset: { width: 0, height: 1 },
     elevation: 2,
   },
-  seg: {
-    flexDirection: 'row',
-    backgroundColor: color.surface,
-    borderRadius: radius.md,
-    padding: 3,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: color.border,
-  },
-  segItem: { flex: 1, height: 34, alignItems: 'center', justifyContent: 'center', borderRadius: radius.sm },
-  segOn: { backgroundColor: color.accent },
 });

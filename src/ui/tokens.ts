@@ -1,30 +1,36 @@
+// Sade, açık arayüz: gri zemin, beyaz yüzeyler, tek mavi vurgu. Renk oyunun sahnesinde.
 export const color = {
-  bg: '#0B0F1A',
-  bgRaised: '#131828',
-  surface: 'rgba(255,255,255,0.06)',
-  surfaceStrong: 'rgba(255,255,255,0.10)',
-  scrim: 'rgba(6,8,16,0.72)',
-  border: 'rgba(255,255,255,0.10)',
-  borderStrong: 'rgba(255,255,255,0.18)',
-  text: '#F4F6FB',
-  textMuted: 'rgba(244,246,251,0.76)',
-  textFaint: 'rgba(244,246,251,0.58)',
-  accent: '#FF8A5C',
-  accentDeep: '#E5643A',
-  accentInk: '#1A0E08',
-  mint: '#7CF3D4',
-  gold: '#FFC15E',
-  danger: '#FF5D6C',
+  bg: '#F2F2F7',
+  surface: '#FFFFFF',
+  surfaceStrong: '#E9E9EE',
+  scrim: 'rgba(0,0,0,0.35)',
+  border: '#E1E1E6',
+  borderStrong: '#CFCFD6',
+  track: '#DCDCE2',
+  text: '#1C1C1E',
+  textMuted: '#4B4B50',
+  textFaint: '#636369',
+  accent: '#0071E3',
+  accentInk: '#FFFFFF',
+  success: '#1F7F37',
+  gold: '#FFC53D',
+  goldInk: '#3A2600',
+  danger: '#D70015',
+  heart: '#FF3B30',
+  // sahnenin üstünde duran yazı ve düğmeler
+  onScene: '#FFFFFF',
+  floating: 'rgba(255,255,255,0.92)',
 };
 
+// iPhone'un kendi yazı tipi kullanılır, buradakiler yalnızca kalınlık
 export const font = {
-  regular: 'Sora_400Regular',
-  medium: 'Sora_500Medium',
-  semibold: 'Sora_600SemiBold',
-  bold: 'Sora_700Bold',
-  black: 'Sora_800ExtraBold',
-};
+  regular: '400',
+  medium: '500',
+  semibold: '600',
+  bold: '700',
+  black: '800',
+} as const;
 
 export const space = { xs: 4, sm: 8, md: 12, lg: 16, xl: 24, xxl: 32 };
 
-export const radius = { sm: 10, md: 14, lg: 20, xl: 28, pill: 999 };
+export const radius = { sm: 9, md: 12, lg: 16, xl: 24, pill: 999 };

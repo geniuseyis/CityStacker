@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { THEMES } from '@/render/themes';
 import { color } from '../tokens';
 
 type RGB = [number, number, number];
@@ -31,8 +32,8 @@ const contrast = (a: RGB, b: RGB) => {
 
 // kucuk yazida WCAG AA ve Apple'in onerdigi alt sinir: 4.5
 describe('yazi kontrasti', () => {
-  const card = over(color.surface, parse(color.bgRaised).rgb);
-  const strong = over(color.surfaceStrong, parse(color.bgRaised).rgb);
+  const card = parse(color.surface).rgb;
+  const strong = parse(color.surfaceStrong).rgb;
 
   it.each(['text', 'textMuted', 'textFaint'] as const)('%s kart ustunde okunur', (k) => {
     for (const bg of [parse(color.bg).rgb, card, strong]) {
@@ -40,10 +41,16 @@ describe('yazi kontrasti', () => {
     }
   });
 
-  it('vurgu renginin ustundeki koyu yazi okunur', () => {
+  it('renkli dugmelerin yazisi okunur', () => {
     const ink = parse(color.accentInk).rgb;
-    for (const c of [color.accent, color.gold, color.mint]) {
+    for (const c of [color.accent, color.success, ...THEMES.map((t) => t.accent)]) {
       expect(contrast(ink, parse(c).rgb)).toBeGreaterThanOrEqual(4.5);
     }
+    expect(contrast(parse(color.goldInk).rgb, parse(color.gold).rgb)).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it('uyari ve basari yazilari beyaz ustunde okunur', () => {
+    for (const c of [color.danger, color.success, color.accent])
+      expect(contrast(parse(c).rgb, card)).toBeGreaterThanOrEqual(4.5);
   });
 });

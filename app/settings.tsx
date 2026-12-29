@@ -1,6 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import Constants from 'expo-constants';
 import { LinearGradient } from 'expo-linear-gradient';
+import { StatusBar } from 'expo-status-bar';
 import { router } from 'expo-router';
 import { useRef, type ComponentProps, type ReactNode } from 'react';
 import { Alert, Linking, Pressable, ScrollView, StyleSheet, View } from 'react-native';
@@ -77,6 +78,7 @@ export default function SettingsScreen() {
 
   return (
     <View style={[styles.root, { paddingTop: insets.top }]}>
+      <StatusBar style="dark" />
       <View style={styles.header}>
         <T v="title">{t('settings')}</T>
         <IconButton icon="close" label={t('back')} size={38} onPress={close} />
@@ -90,13 +92,13 @@ export default function SettingsScreen() {
           <View style={styles.pad}>
             <Press label={t('pro')} onPress={() => router.push('/pro')} style={styles.proCard}>
               <LinearGradient
-                colors={['#3A2A12', '#1C1530']}
+                colors={['#FFF6DE', '#FFE9B3']}
                 start={{ x: 0, y: 0 }}
                 end={{ x: 1, y: 1 }}
                 style={StyleSheet.absoluteFill}
               />
               <View style={styles.gem}>
-                <Ionicons name="diamond" size={18} color="#2A1A05" />
+                <Ionicons name="diamond" size={18} color={color.goldInk} />
               </View>
               <View style={{ flex: 1 }}>
                 <T v="heading">{t('pro')}</T>
@@ -107,7 +109,7 @@ export default function SettingsScreen() {
               <Ionicons
                 name={pro ? 'checkmark-circle' : 'chevron-forward'}
                 size={20}
-                color={pro ? color.gold : color.textMuted}
+                color={pro ? '#B27700' : color.textMuted}
               />
             </Press>
           </View>
@@ -153,10 +155,7 @@ export default function SettingsScreen() {
                       tapFeedback();
                       updateSettings({ difficulty: d.key });
                     }}
-                    style={[
-                      styles.diff,
-                      on && { borderColor: active.accent, backgroundColor: 'rgba(255,255,255,0.08)' },
-                    ]}
+                    style={[styles.diff, on && { borderColor: active.accent, backgroundColor: color.surface }]}
                   >
                     <View style={[styles.diffIcon, on && { backgroundColor: active.accent }]}>
                       <Ionicons name={d.icon} size={18} color={on ? color.accentInk : color.textMuted} />
@@ -172,7 +171,7 @@ export default function SettingsScreen() {
               })}
             </View>
             <View style={[styles.group, { marginTop: space.sm }]}>
-              <Row icon="locate" tint="#E9A93B" label={t('aimGuide')} sub={t('aimGuideHint')} last>
+              <Row icon="locate" tint="#FF9500" label={t('aimGuide')} sub={t('aimGuideHint')} last>
                 <Toggle label={t('aimGuide')} value={s.guide} onChange={(guide) => updateSettings({ guide })} />
               </Row>
             </View>
@@ -182,16 +181,16 @@ export default function SettingsScreen() {
         <Section title={t('feel')}>
           <View style={styles.pad}>
             <View style={styles.group}>
-              <Row icon="volume-high" tint="#FF8A5C" label={t('sound')}>
+              <Row icon="volume-high" tint="#FF2D55" label={t('sound')}>
                 <Toggle label={t('sound')} value={s.sound} onChange={(sound) => updateSettings({ sound })} />
               </Row>
-              <Row icon="musical-notes" tint="#B26BFF" label={t('music')}>
+              <Row icon="musical-notes" tint="#FF3B30" label={t('music')}>
                 <Toggle label={t('music')} value={s.music} onChange={(music) => updateSettings({ music })} />
               </Row>
-              <Row icon="pulse" tint="#5B9DFF" label={t('haptics')}>
+              <Row icon="pulse" tint="#0071E3" label={t('haptics')}>
                 <Toggle label={t('haptics')} value={s.haptics} onChange={(haptics) => updateSettings({ haptics })} />
               </Row>
-              <Row icon="eye" tint="#2FBF8F" label={t('reducedMotion')} sub={t('reducedMotionHint')} last>
+              <Row icon="eye" tint="#34C759" label={t('reducedMotion')} sub={t('reducedMotionHint')} last>
                 <Toggle
                   label={t('reducedMotion')}
                   value={s.reducedMotion}
@@ -219,8 +218,8 @@ export default function SettingsScreen() {
         <Section title={t('privacy')}>
           <View style={styles.pad}>
             <View style={styles.privacy}>
-              <View style={[styles.tile, { backgroundColor: 'rgba(124,243,212,0.14)' }]}>
-                <Ionicons name="shield-checkmark" size={18} color={color.mint} />
+              <View style={[styles.tile, { backgroundColor: '#EAF7ED' }]}>
+                <Ionicons name="shield-checkmark" size={18} color={color.success} />
               </View>
               <T v="body" muted style={{ flex: 1, fontSize: 14, lineHeight: 20 }}>
                 {t('privacyText')}
@@ -229,13 +228,13 @@ export default function SettingsScreen() {
             <View style={[styles.group, { marginTop: space.sm }]}>
               <LinkRow
                 icon="document-text"
-                tint="#5B9DFF"
+                tint="#0071E3"
                 label={t('privacyPolicy')}
                 onPress={() => open(PRIVACY_URL)}
               />
               <LinkRow
                 icon="mail"
-                tint="#2FBF8F"
+                tint="#34C759"
                 label={t('support')}
                 onPress={() => open(`mailto:${SUPPORT_EMAIL}`)}
                 last
@@ -262,11 +261,8 @@ export default function SettingsScreen() {
         </View>
 
         <View style={{ alignItems: 'center', gap: 2 }}>
-          <T v="heading" style={{ fontFamily: font.black, letterSpacing: -0.3 }}>
+          <T v="heading" style={{ fontWeight: font.black, letterSpacing: -0.3 }}>
             {Constants.expoConfig?.name}
-            <T v="heading" style={{ color: active.accent, fontFamily: font.black }}>
-              .
-            </T>
           </T>
           <T v="caption" faint>
             {t('version')} {Constants.expoConfig?.version}
@@ -359,7 +355,7 @@ function ThemeCard({
         )}
       </View>
       <View style={{ paddingHorizontal: 10, paddingTop: 8, gap: 6 }}>
-        <T v="caption" numberOfLines={1} style={{ fontFamily: selected ? font.bold : font.semibold, fontSize: 13 }}>
+        <T v="caption" numberOfLines={1} style={{ fontWeight: selected ? font.bold : font.semibold, fontSize: 13 }}>
           {label}
         </T>
         {open ? (
@@ -437,7 +433,7 @@ function Row({
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: color.bgRaised },
+  root: { flex: 1, backgroundColor: color.bg },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -460,7 +456,7 @@ const styles = StyleSheet.create({
   preview: { width: 128, height: 150, borderRadius: radius.md, overflow: 'hidden' },
   lock: {
     ...StyleSheet.absoluteFill,
-    backgroundColor: 'rgba(8,10,20,0.55)',
+    backgroundColor: 'rgba(242,242,247,0.55)',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -470,7 +466,7 @@ const styles = StyleSheet.create({
     borderRadius: 16,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: 'rgba(255,255,255,0.14)',
+    backgroundColor: color.surface,
   },
   check: {
     position: 'absolute',
@@ -482,7 +478,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  track: { height: 3, borderRadius: 2, backgroundColor: 'rgba(255,255,255,0.12)', overflow: 'hidden' },
+  track: { height: 3, borderRadius: 2, backgroundColor: color.track, overflow: 'hidden' },
   fill: { height: '100%', borderRadius: 2 },
   diffs: { flexDirection: 'row', gap: space.sm },
   diff: {
@@ -491,7 +487,7 @@ const styles = StyleSheet.create({
     gap: 4,
     borderRadius: radius.lg,
     borderWidth: 1.5,
-    borderColor: color.border,
+    borderColor: color.surface,
     backgroundColor: color.surface,
     minHeight: 128,
   },
@@ -533,7 +529,7 @@ const styles = StyleSheet.create({
     borderRadius: radius.lg,
     overflow: 'hidden',
     borderWidth: 1,
-    borderColor: 'rgba(255,193,94,0.35)',
+    borderColor: '#F0D48A',
   },
   gem: {
     width: 36,
@@ -559,8 +555,6 @@ const styles = StyleSheet.create({
     gap: space.sm,
     height: 52,
     borderRadius: radius.lg,
-    backgroundColor: 'rgba(255,93,108,0.08)',
-    borderWidth: 1,
-    borderColor: 'rgba(255,93,108,0.25)',
+    backgroundColor: color.surface,
   },
 });

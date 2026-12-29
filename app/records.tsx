@@ -1,5 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
+import { StatusBar } from 'expo-status-bar';
 import { router } from 'expo-router';
 import { useMemo, useState, type ComponentProps } from 'react';
 import { FlatList, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
@@ -70,7 +71,7 @@ export default function Records() {
           <ThemePreview theme={theme} width={heroW} height={HERO_H} floors={4} towerAt={0.8} />
         </View>
         <LinearGradient
-          colors={['rgba(11,15,26,0.92)', 'rgba(11,15,26,0.55)', 'rgba(11,15,26,0)']}
+          colors={['rgba(255,255,255,0.96)', 'rgba(255,255,255,0.72)', 'rgba(255,255,255,0)']}
           locations={[0, 0.5, 0.78]}
           start={{ x: 0, y: 0.5 }}
           end={{ x: 1, y: 0.5 }}
@@ -98,7 +99,14 @@ export default function Records() {
         <Stat
           icon="trending-up-outline"
           label={t('avgFloors')}
-          value={p.games ? (p.totalFloors / p.games).toFixed(1) : '—'}
+          value={
+            p.games
+              ? (p.totalFloors / p.games).toLocaleString(t.locale, {
+                  minimumFractionDigits: 1,
+                  maximumFractionDigits: 1,
+                })
+              : '—'
+          }
         />
       </View>
 
@@ -121,7 +129,7 @@ export default function Records() {
             >
               <T
                 v="caption"
-                style={{ fontFamily: on ? font.bold : font.medium, color: on ? color.bg : color.textMuted }}
+                style={{ fontWeight: on ? font.bold : font.medium, color: on ? color.bg : color.textMuted }}
               >
                 {f.label}
               </T>
@@ -134,6 +142,7 @@ export default function Records() {
 
   return (
     <View style={[styles.root, { paddingTop: insets.top }]}>
+      <StatusBar style="dark" />
       <View style={styles.top}>
         <T v="title">{t('records')}</T>
         <IconButton icon="close" label={t('back')} size={38} onPress={leave} />
@@ -207,7 +216,7 @@ function RunRow({
       </View>
       <View style={styles.floors}>
         <Ionicons name="business" size={12} color={color.textMuted} />
-        <T v="caption" muted style={{ fontFamily: font.semibold, fontVariant: ['tabular-nums'] }}>
+        <T v="caption" muted style={{ fontWeight: font.semibold, fontVariant: ['tabular-nums'] }}>
           {run.floors}
         </T>
       </View>
@@ -218,8 +227,8 @@ function RunRow({
 function Meta({ icon, text }: { icon: IconName; text: string }) {
   return (
     <View style={styles.meta}>
-      <Ionicons name={icon} size={12} color="rgba(255,255,255,0.8)" />
-      <T v="caption" style={{ color: 'rgba(255,255,255,0.85)', fontFamily: font.semibold }}>
+      <Ionicons name={icon} size={12} color={color.textMuted} />
+      <T v="caption" style={{ color: color.textMuted, fontWeight: font.semibold }}>
         {text}
       </T>
     </View>
@@ -243,7 +252,7 @@ function Stat({ icon, label, value }: { icon: IconName; label: string; value: st
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: color.bgRaised },
+  root: { flex: 1, backgroundColor: color.bg },
   top: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -261,11 +270,11 @@ const styles = StyleSheet.create({
     borderColor: color.borderStrong,
   },
   heroNum: {
-    fontFamily: font.black,
+    fontWeight: font.black,
     fontSize: 46,
     lineHeight: 52,
     letterSpacing: -1.5,
-    color: '#FFFFFF',
+    color: color.text,
     fontVariant: ['tabular-nums'],
   },
   heroMeta: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm, marginTop: 4 },
@@ -276,7 +285,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     height: 26,
     borderRadius: radius.pill,
-    backgroundColor: 'rgba(0,0,0,0.22)',
+    backgroundColor: color.floating,
   },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
   stat: {
@@ -319,7 +328,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: color.border,
   },
-  medalText: { fontFamily: font.black, fontSize: 14, color: '#2A1A05', fontVariant: ['tabular-nums'] },
+  medalText: { fontWeight: font.black, fontSize: 14, color: color.goldInk, fontVariant: ['tabular-nums'] },
   floors: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -327,7 +336,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     height: 26,
     borderRadius: radius.pill,
-    backgroundColor: color.surface,
+    backgroundColor: color.bg,
   },
   empty: { alignItems: 'center', gap: space.sm, paddingTop: space.xl, paddingHorizontal: space.lg },
   emptyArt: { width: 120, height: 120, borderRadius: 60, overflow: 'hidden', marginBottom: space.sm },

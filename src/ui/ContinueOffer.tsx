@@ -11,7 +11,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import type { OverReason } from '@/engine';
 import { useT } from '@/i18n';
-import { Button, Coin, Glass, Press, T } from './components';
+import { Button, Coin, Panel, Press, T } from './components';
 import { useArmed } from './useArmed';
 import { color, font, radius, space } from './tokens';
 
@@ -64,9 +64,9 @@ export function ContinueOffer(p: Props) {
 
   return (
     <Animated.View entering={FadeInDown.springify().damping(18)} style={{ width: '100%' }}>
-      <Glass strong style={styles.sheet}>
+      <Panel style={styles.sheet}>
         <View style={{ alignItems: 'center', gap: 6 }}>
-          <View style={[styles.icon, { backgroundColor: color.danger + '22' }]}>
+          <View style={[styles.icon, { backgroundColor: '#FFE5E7' }]}>
             <Ionicons name="arrow-down" size={22} color={color.danger} />
           </View>
           <T v="title" style={{ textAlign: 'center' }}>
@@ -98,7 +98,7 @@ export function ContinueOffer(p: Props) {
             right={
               <View style={styles.cost}>
                 <Coin size={14} />
-                <T v="caption" style={{ color: color.accentInk, fontFamily: font.bold }}>
+                <T v="caption" style={{ color: color.accentInk, fontWeight: font.bold }}>
                   {p.cost}
                 </T>
               </View>
@@ -126,7 +126,7 @@ export function ContinueOffer(p: Props) {
             hitSlop={8}
           >
             <Coin size={16} />
-            <T v="caption" style={{ fontFamily: font.semibold, fontVariant: ['tabular-nums'] }}>
+            <T v="caption" style={{ fontWeight: font.semibold, fontVariant: ['tabular-nums'] }}>
               {p.tokens}
             </T>
             {p.shop && <Ionicons name="add" size={14} color={color.textMuted} />}
@@ -135,12 +135,12 @@ export function ContinueOffer(p: Props) {
             {!p.free && !enough ? t('notEnough', { n: p.cost - p.tokens }) : t('livesLeftRun', { n: p.livesLeft })}
           </T>
           <Press label={t('giveUp')} onPress={armed(p.onDecline)} style={styles.decline} hitSlop={8}>
-            <T v="caption" muted style={{ fontFamily: font.semibold }}>
+            <T v="caption" muted style={{ fontWeight: font.semibold }}>
               {t('giveUp')}
             </T>
           </Press>
         </View>
-      </Glass>
+      </Panel>
     </Animated.View>
   );
 }
@@ -148,7 +148,7 @@ export function ContinueOffer(p: Props) {
 function ProTag() {
   return (
     <View style={[styles.cost, { paddingHorizontal: 7 }]}>
-      <T v="caption" style={{ color: color.accentInk, fontFamily: font.black, fontSize: 11, letterSpacing: 0.6 }}>
+      <T v="caption" style={{ color: color.accentInk, fontWeight: font.black, fontSize: 11 }}>
         PRO
       </T>
     </View>
@@ -158,7 +158,7 @@ function ProTag() {
 const styles = StyleSheet.create({
   sheet: { padding: space.xl, gap: space.lg },
   icon: { width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center', marginBottom: 4 },
-  track: { height: 4, borderRadius: 2, backgroundColor: 'rgba(255,255,255,0.1)', overflow: 'hidden' },
+  track: { height: 4, borderRadius: 2, backgroundColor: color.track, overflow: 'hidden' },
   fill: { height: '100%', borderRadius: 2 },
   cost: {
     flexDirection: 'row',
@@ -168,7 +168,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
     height: 22,
     borderRadius: 11,
-    backgroundColor: 'rgba(0,0,0,0.12)',
+    backgroundColor: 'rgba(255,255,255,0.22)',
   },
   footer: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
   balance: {
@@ -178,7 +178,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     height: 30,
     borderRadius: radius.pill,
-    backgroundColor: color.surface,
+    backgroundColor: color.bg,
   },
   decline: { paddingHorizontal: 10, height: 30, justifyContent: 'center' },
 });

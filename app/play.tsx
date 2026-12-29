@@ -1,6 +1,7 @@
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { useTypeface } from '@shopify/react-native-skia';
 import { getRandomBytes } from 'expo-crypto';
+import { StatusBar } from 'expo-status-bar';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, AppState, BackHandler, Platform, Pressable, StyleSheet, View } from 'react-native';
@@ -57,7 +58,7 @@ import {
   useSettings,
 } from '@/state/store';
 import { ContinueOffer } from '@/ui/ContinueOffer';
-import { Button, Glass, IconButton, T } from '@/ui/components';
+import { Button, Panel, IconButton, T } from '@/ui/components';
 import { leave } from '@/ui/nav';
 import { color, font, radius, space } from '@/ui/tokens';
 import { WEATHER_ICON } from '@/ui/weather';
@@ -340,6 +341,7 @@ export default function Play() {
 
   return (
     <View style={styles.root}>
+      <StatusBar style="light" />
       <Pressable
         style={StyleSheet.absoluteFill}
         onPressIn={onTap}
@@ -368,7 +370,7 @@ export default function Play() {
         {/* tek sıra: vinç kirişinin üstünde kalır */}
         <View style={styles.hudRow} pointerEvents="box-none">
           <View style={styles.side} pointerEvents="box-none">
-            <IconButton icon="pause" label={t('paused')} onPress={() => setPaused(true)} />
+            <IconButton icon="pause" floating label={t('paused')} onPress={() => setPaused(true)} />
             <Hearts lives={s.lives} reduced={calm} />
           </View>
 
@@ -376,17 +378,17 @@ export default function Play() {
             <T allowFontScaling={false} style={styles.floorsNum}>
               {hud.floors}
             </T>
-            <ComboMeter game={game} tint={comboRatio >= 0.8 ? color.mint : theme.accent} />
+            <ComboMeter game={game} tint={comboRatio >= 0.8 ? '#34C759' : color.onScene} />
           </View>
 
           <View style={[styles.side, styles.scoreBox]} pointerEvents="none">
-            <T v="number" accessibilityLabel={`${t('score')} ${hud.score}`}>
+            <T v="number" style={styles.hudText} accessibilityLabel={`${t('score')} ${hud.score}`}>
               {fmt(hud.score)}
             </T>
             {s.weather !== 'clear' && (
               <View style={styles.hudWeather}>
-                <MaterialCommunityIcons name={WEATHER_ICON[s.weather]} size={13} color={color.textMuted} />
-                <T v="caption" muted style={{ fontSize: 11 }}>
+                <MaterialCommunityIcons name={WEATHER_ICON[s.weather]} size={14} color={color.onScene} />
+                <T v="caption" style={[styles.hudText, { fontWeight: font.semibold }]}>
                   ×{mult}
                 </T>
               </View>
@@ -398,9 +400,13 @@ export default function Play() {
       {/* hayalet göstergesi altta, zemin üstünde: vinç kirişine binmez */}
       {ghost && (
         <View style={[styles.ghostRow, { bottom: insets.bottom + space.xl }]} pointerEvents="none">
-          <View style={[styles.ghostChip, hud.floors > ghostFloors && { borderColor: color.mint }]}>
-            <MaterialCommunityIcons name="ghost" size={14} color={hud.floors > ghostFloors ? color.mint : color.text} />
-            <T v="caption" style={{ fontFamily: font.semibold, fontVariant: ['tabular-nums'] }}>
+          <View style={[styles.ghostChip, hud.floors > ghostFloors && { borderColor: color.success }]}>
+            <MaterialCommunityIcons
+              name="ghost"
+              size={14}
+              color={hud.floors > ghostFloors ? color.success : color.text}
+            />
+            <T v="caption" style={{ fontWeight: font.semibold, fontVariant: ['tabular-nums'] }}>
               {t('ghostFloors', { n: ghostFloors })}
             </T>
           </View>
@@ -418,7 +424,7 @@ export default function Play() {
           <T v="heading" style={{ fontSize: 15 }}>
             {t(`weather.${s.weather}` as 'weather.clear')}
           </T>
-          <T v="caption" style={{ color: color.gold, fontFamily: font.bold }}>
+          <T v="caption" style={{ color: color.accent, fontWeight: font.bold }}>
             {t('weatherBonus', { n: mult })}
           </T>
         </Animated.View>
@@ -437,8 +443,8 @@ export default function Play() {
             adjustsFontSizeToFit
             style={[
               styles.popupText,
-              popup.tone === 'perfect' && { color: '#FFFFFF', textShadowColor: color.mint },
-              popup.tone === 'good' && { color: '#FFFFFF', textShadowColor: theme.accent },
+              popup.tone === 'perfect' && { color: '#FFFFFF', textShadowColor: '#0B4F20' },
+              popup.tone === 'good' && { color: '#FFFFFF', textShadowColor: 'rgba(0,30,60,0.8)' },
             ]}
           >
             {popup.text}
@@ -455,7 +461,7 @@ export default function Play() {
           style={styles.overlay}
           accessibilityViewIsModal
         >
-          <Glass strong style={[styles.sheet, { marginBottom: insets.bottom }]}>
+          <Panel style={[styles.sheet, { marginBottom: insets.bottom }]}>
             <View style={{ alignItems: 'center', gap: 4 }}>
               <T v="title">{t('paused')}</T>
               <T v="caption" faint>
@@ -510,7 +516,7 @@ export default function Play() {
                 style={{ flex: 1 }}
               />
             </View>
-          </Glass>
+          </Panel>
         </Animated.View>
       )}
 
@@ -548,7 +554,7 @@ export default function Play() {
           style={[styles.overlay, { paddingBottom: insets.bottom + space.lg }]}
         >
           <Animated.View entering={FadeInDown.springify().damping(18)} style={{ width: '100%' }}>
-            <Glass strong style={styles.sheet}>
+            <Panel style={styles.sheet}>
               <T v="label" style={{ textAlign: 'center', color: theme.accent }}>
                 {t(`reason.${over.reason}` as 'reason.miss')}
               </T>
@@ -556,8 +562,8 @@ export default function Play() {
                 <T style={styles.bigScore}>{fmt(s.score)}</T>
                 {over.newBest && (
                   <View style={[styles.badge, { backgroundColor: color.gold }]}>
-                    <Ionicons name="trophy" size={13} color={color.accentInk} />
-                    <T v="label" style={{ color: color.accentInk }}>
+                    <Ionicons name="trophy" size={13} color={color.goldInk} />
+                    <T v="label" style={{ color: color.goldInk }}>
                       {t('newBest')}
                     </T>
                   </View>
@@ -611,7 +617,7 @@ export default function Play() {
                   style={{ flex: 1, backgroundColor: theme.accent, paddingHorizontal: space.md }}
                 />
               </View>
-            </Glass>
+            </Panel>
           </Animated.View>
         </Animated.View>
       )}
@@ -709,9 +715,9 @@ function Heart({ alive, reduced }: { alive: boolean; reduced: boolean }) {
   }));
   return (
     <View style={styles.heart}>
-      <Ionicons name="heart-outline" size={20} color="rgba(255,255,255,0.4)" style={StyleSheet.absoluteFill} />
+      <Ionicons name="heart-outline" size={20} color="rgba(255,255,255,0.85)" style={StyleSheet.absoluteFill} />
       <Animated.View style={[StyleSheet.absoluteFill, a]}>
-        <Ionicons name="heart" size={20} color={color.danger} />
+        <Ionicons name="heart" size={20} color={color.heart} />
       </Animated.View>
     </View>
   );
@@ -742,36 +748,37 @@ const styles = StyleSheet.create({
   hud: { position: 'absolute', left: 0, right: 0, top: 0, paddingHorizontal: space.lg },
   hudRow: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between' },
   side: { width: 96 },
+  hudText: { color: color.onScene, textShadowColor: 'rgba(0,30,60,0.35)', textShadowRadius: 6 },
   hearts: { flexDirection: 'row', gap: 4, marginTop: 8 },
   heart: { width: 20, height: 20 },
   scoreBox: { alignItems: 'flex-end', paddingTop: 4 },
   floorsBox: { alignItems: 'center' },
   floorsNum: {
-    fontFamily: font.black,
+    fontWeight: font.black,
     fontSize: 48,
     lineHeight: 52,
     letterSpacing: -1.5,
-    color: color.text,
+    color: color.onScene,
     fontVariant: ['tabular-nums'],
-    textShadowColor: 'rgba(0,0,0,0.3)',
-    textShadowRadius: 10,
+    textShadowColor: 'rgba(0,30,60,0.35)',
+    textShadowRadius: 8,
   },
   comboTrack: {
     width: 64,
     height: 3,
     borderRadius: 2,
     marginTop: 4,
-    backgroundColor: 'rgba(255,255,255,0.18)',
+    backgroundColor: 'rgba(255,255,255,0.4)',
     overflow: 'hidden',
   },
   comboFill: { height: '100%', borderRadius: 2 },
   // kuleyi kapatmasın diye altta ve küçük
   popup: { position: 'absolute', left: 0, right: 0, alignItems: 'center', paddingHorizontal: space.lg },
   popupText: {
-    fontFamily: font.black,
-    fontSize: 15,
+    fontWeight: font.black,
+    fontSize: 18,
     // body stilinin satır yüksekliği yazıyı kesmesin
-    lineHeight: 22,
+    lineHeight: 26,
     paddingHorizontal: space.md,
     textShadowRadius: 8,
     textShadowOffset: { width: 0, height: 0 },
@@ -784,7 +791,7 @@ const styles = StyleSheet.create({
   },
   sheet: { padding: space.xl, gap: space.lg },
   bigScore: {
-    fontFamily: font.black,
+    fontWeight: font.black,
     fontSize: 56,
     lineHeight: 62,
     letterSpacing: -2,
@@ -805,7 +812,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingVertical: space.md,
     borderRadius: radius.lg,
-    backgroundColor: color.surface,
+    backgroundColor: color.bg,
   },
   divider: { width: StyleSheet.hairlineWidth, height: 28, backgroundColor: color.borderStrong },
   hudWeather: { flexDirection: 'row', alignItems: 'center', gap: 3, marginTop: 2 },
@@ -817,9 +824,9 @@ const styles = StyleSheet.create({
     gap: 6,
     paddingHorizontal: 10,
     borderRadius: radius.pill,
-    backgroundColor: 'rgba(11,15,26,0.7)',
-    borderWidth: 1,
-    borderColor: color.borderStrong,
+    backgroundColor: color.floating,
+    borderWidth: 1.5,
+    borderColor: 'transparent',
   },
   weatherBanner: {
     position: 'absolute',
@@ -831,19 +838,15 @@ const styles = StyleSheet.create({
     paddingHorizontal: space.lg,
     height: 44,
     borderRadius: radius.pill,
-    backgroundColor: 'rgba(11,15,26,0.7)',
-    borderWidth: 1,
-    borderColor: color.borderStrong,
+    backgroundColor: color.floating,
   },
   square: {
-    height: 58,
-    minWidth: 58,
+    height: 54,
+    minWidth: 54,
     borderRadius: radius.lg,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: color.surfaceStrong,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: color.borderStrong,
   },
   quick: { flexDirection: 'row', gap: space.sm },
   quickBtn: {
@@ -852,7 +855,7 @@ const styles = StyleSheet.create({
     borderRadius: 18,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: color.surface,
+    backgroundColor: color.bg,
     borderWidth: 1,
     borderColor: color.border,
   },
@@ -866,8 +869,6 @@ const styles = StyleSheet.create({
     paddingVertical: space.lg,
     marginHorizontal: space.xl,
     borderRadius: radius.xl,
-    backgroundColor: 'rgba(11,15,26,0.55)',
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: color.borderStrong,
+    backgroundColor: color.floating,
   },
 });

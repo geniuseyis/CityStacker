@@ -1,5 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
+import { StatusBar } from 'expo-status-bar';
 import { Redirect } from 'expo-router';
 import { useState, type ComponentProps } from 'react';
 import { ActivityIndicator, Alert, Linking, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
@@ -17,7 +18,7 @@ import { leave } from '@/ui/nav';
 import { color, font, radius, space } from '@/ui/tokens';
 
 type IconName = ComponentProps<typeof Ionicons>['name'];
-const GOLD = '#FFC15E';
+const GOLD = color.gold;
 const HERO = 280;
 
 // mağaza bağlı değilken derin bağlantıyla da açılmasın
@@ -33,7 +34,7 @@ function ProScreen() {
   const state = useProgress().pro;
   const [plan, setPlan] = useState<ProProduct>(PRO_PRODUCTS[1]);
   const [busy, setBusy] = useState(false);
-  const hero = getTheme('night');
+  const hero = getTheme('day');
 
   const buy = async () => {
     if (busy) return;
@@ -61,6 +62,7 @@ function ProScreen() {
 
   return (
     <View style={styles.root}>
+      <StatusBar style="light" />
       <View style={[styles.close, { top: insets.top + space.sm }]}>
         <IconButton icon="close" label={t('back')} size={38} onPress={leave} />
       </View>
@@ -78,18 +80,18 @@ function ProScreen() {
         <View style={[styles.hero, { width, marginHorizontal: -space.lg }]}>
           <ThemePreview theme={hero} width={width} height={HERO} floors={4} towerAt={0.5} />
           <LinearGradient
-            colors={['rgba(11,15,26,0)', 'rgba(11,15,26,0.55)', color.bg]}
+            colors={['rgba(242,242,247,0)', 'rgba(242,242,247,0.55)', color.bg]}
             locations={[0.35, 0.72, 1]}
             style={StyleSheet.absoluteFill}
           />
         </View>
         <Animated.View entering={FadeInUp.duration(420)} style={{ marginTop: -70, alignItems: 'center', gap: 6 }}>
           <View style={styles.gem}>
-            <Ionicons name="diamond" size={24} color="#2A1A05" />
+            <Ionicons name="diamond" size={24} color={color.goldInk} />
           </View>
           <T v="display" style={{ fontSize: 34, lineHeight: 40, textAlign: 'center' }}>
             CityStacker{' '}
-            <T v="display" style={{ fontSize: 34, lineHeight: 40, color: GOLD }}>
+            <T v="display" style={{ fontSize: 34, lineHeight: 40, color: '#B27700' }}>
               Pro
             </T>
           </T>
@@ -102,7 +104,7 @@ function ProScreen() {
           {perks.map((pk, i) => (
             <Animated.View key={pk.icon} entering={FadeInDown.delay(100 + i * 70)} style={styles.perk}>
               <View style={styles.perkIcon}>
-                <Ionicons name={pk.icon} size={18} color={GOLD} />
+                <Ionicons name={pk.icon} size={18} color="#B27700" />
               </View>
               <View style={{ flex: 1 }}>
                 <T v="heading" style={{ fontSize: 15 }}>
@@ -148,7 +150,7 @@ function ProScreen() {
                       <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
                         <T v="heading">{t(`plan.${pr.plan}` as 'plan.weekly')}</T>
                         {pr.badge && (
-                          <View style={[styles.tag, pr.badge === 'best' && { backgroundColor: color.mint }]}>
+                          <View style={[styles.tag, pr.badge === 'best' && { backgroundColor: '#CDEBD4' }]}>
                             <T v="caption" style={styles.tagText}>
                               {pr.badge === 'best' ? t('bestValue') : t('popular')}
                             </T>
@@ -169,15 +171,15 @@ function ProScreen() {
 
             <Press label={t('proCta')} onPress={buy} style={styles.cta}>
               <LinearGradient
-                colors={['#FFD88A', GOLD, '#E9A93B']}
+                colors={['#FFD465', GOLD]}
                 start={{ x: 0, y: 0 }}
                 end={{ x: 1, y: 1 }}
                 style={StyleSheet.absoluteFill}
               />
               {busy ? (
-                <ActivityIndicator color="#2A1A05" />
+                <ActivityIndicator color={color.goldInk} />
               ) : (
-                <T v="heading" style={{ color: '#2A1A05', fontFamily: font.bold, fontSize: 17 }}>
+                <T v="heading" style={{ color: color.goldInk, fontWeight: font.bold, fontSize: 17 }}>
                   {t('proCta')} · {priceOf(plan)}
                 </T>
               )}
@@ -241,7 +243,7 @@ const styles = StyleSheet.create({
     borderRadius: 11,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: 'rgba(255,193,94,0.12)',
+    backgroundColor: '#FFF3D1',
   },
   plan: {
     flexDirection: 'row',
@@ -253,7 +255,7 @@ const styles = StyleSheet.create({
     borderWidth: 1.5,
     borderColor: color.border,
   },
-  planOn: { borderColor: GOLD, backgroundColor: 'rgba(255,193,94,0.08)' },
+  planOn: { borderColor: GOLD, backgroundColor: '#FFF3D1' },
   radio: {
     width: 22,
     height: 22,
@@ -265,7 +267,7 @@ const styles = StyleSheet.create({
   },
   radioDot: { width: 10, height: 10, borderRadius: 5, backgroundColor: GOLD },
   tag: { paddingHorizontal: 8, height: 20, borderRadius: 10, justifyContent: 'center', backgroundColor: GOLD },
-  tagText: { color: '#2A1A05', fontFamily: font.bold, fontSize: 11, letterSpacing: 0.3 },
+  tagText: { color: color.goldInk, fontWeight: font.bold, fontSize: 11 },
   cta: {
     height: 58,
     borderRadius: radius.lg,

@@ -41,17 +41,17 @@ export function AdHost() {
     <Modal visible={left !== null} animationType="fade" statusBarTranslucent onRequestClose={close}>
       <View style={styles.root}>
         <View style={styles.badge}>
-          <T v="label" style={{ color: color.accentInk }}>
+          <T v="label" style={{ color: color.goldInk }}>
             {t('testAd')}
           </T>
         </View>
-        <Ionicons name="play-circle" size={72} color="rgba(255,255,255,0.85)" />
+        <Ionicons name="play-circle" size={72} color={color.accent} />
         <T v="heading" muted style={{ textAlign: 'center' }}>
           {t('adPlaceholder')}
         </T>
         <Press label={t('back')} onPress={close} style={styles.close}>
           {left !== null && left > 0 ? (
-            <T v="heading" style={{ fontFamily: font.bold, fontVariant: ['tabular-nums'] }}>
+            <T v="heading" style={{ fontWeight: font.bold, fontVariant: ['tabular-nums'] }}>
               {left}
             </T>
           ) : (
@@ -66,7 +66,7 @@ export function AdHost() {
 const styles = StyleSheet.create({
   root: {
     flex: 1,
-    backgroundColor: '#05060B',
+    backgroundColor: color.bg,
     alignItems: 'center',
     justifyContent: 'center',
     gap: space.lg,
@@ -88,6 +88,6 @@ const styles = StyleSheet.create({
     borderRadius: 22,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: 'rgba(255,255,255,0.12)',
+    backgroundColor: color.surfaceStrong,
   },
 });

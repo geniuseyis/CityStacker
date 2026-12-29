@@ -1,5 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
+import { StatusBar } from 'expo-status-bar';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { ActivityIndicator, Alert, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
@@ -103,6 +104,7 @@ export default function Shop() {
 
   return (
     <View style={[styles.root, { paddingTop: insets.top }]}>
+      <StatusBar style="dark" />
       <View style={styles.header}>
         <View style={{ gap: 2 }}>
           <T v="title">{t('dockShop')}</T>
@@ -148,7 +150,7 @@ export default function Shop() {
             {!p.starter && (
               <Press label={t('starterTitle')} onPress={starter} style={styles.starter}>
                 <LinearGradient
-                  colors={['#5A2E1A', '#2A1B2E']}
+                  colors={['#FFF1E6', '#FFE0CB']}
                   start={{ x: 0, y: 0 }}
                   end={{ x: 1, y: 1 }}
                   style={StyleSheet.absoluteFill}
@@ -161,7 +163,7 @@ export default function Shop() {
                   <T v="caption" muted style={{ lineHeight: 16 }}>
                     {t('starterSub', { n: STARTER_TOKENS })}
                   </T>
-                  <View style={[styles.price, styles.priceSmall, { backgroundColor: '#E9A06A' }]}>
+                  <View style={[styles.price, styles.priceSmall, { backgroundColor: '#A9501B' }]}>
                     {busy === STARTER.id ? (
                       <ActivityIndicator color={color.accentInk} size="small" />
                     ) : (
@@ -177,7 +179,7 @@ export default function Shop() {
             {adsAvailable() && (
               <View style={styles.adRow}>
                 <View style={[styles.adIcon]}>
-                  <Ionicons name="play" size={18} color={color.gold} />
+                  <Ionicons name="play" size={18} color="#B27700" />
                 </View>
                 <View style={{ flex: 1 }}>
                   <T v="heading" style={{ fontSize: 15 }}>
@@ -197,7 +199,7 @@ export default function Shop() {
                   {busy === 'ad' ? (
                     <ActivityIndicator color={color.accentInk} size="small" />
                   ) : (
-                    <T v="caption" style={{ color: color.accentInk, fontFamily: font.bold }}>
+                    <T v="caption" style={{ color: color.accentInk, fontWeight: font.bold }}>
                       {t('freeTokens')}
                     </T>
                   )}
@@ -215,7 +217,10 @@ export default function Shop() {
                   >
                     {pack.badge && (
                       <View
-                        style={[styles.badge, { backgroundColor: pack.badge === 'best' ? color.gold : theme.accent }]}
+                        style={[
+                          styles.badge,
+                          { backgroundColor: pack.badge === 'best' ? color.success : theme.accent },
+                        ]}
                       >
                         <T v="caption" style={styles.badgeText}>
                           {pack.badge === 'best' ? t('bestValue') : t('popular')}
@@ -245,13 +250,13 @@ export default function Shop() {
             {!pro && (
               <Press label={t('pro')} onPress={() => router.push('/pro')} style={styles.proBanner}>
                 <LinearGradient
-                  colors={['#3A2A12', '#1C1530']}
+                  colors={['#FFF6DE', '#FFE9B3']}
                   start={{ x: 0, y: 0 }}
                   end={{ x: 1, y: 1 }}
                   style={StyleSheet.absoluteFill}
                 />
                 <View style={styles.crown}>
-                  <Ionicons name="diamond" size={18} color="#2A1A05" />
+                  <Ionicons name="diamond" size={18} color={color.goldInk} />
                 </View>
                 <View style={{ flex: 1 }}>
                   <T v="heading">{t('pro')}</T>
@@ -264,7 +269,7 @@ export default function Shop() {
             )}
 
             <Press label={t('restore')} onPress={restore} hitSlop={8} style={styles.restore}>
-              <T v="caption" muted style={{ fontFamily: font.semibold }}>
+              <T v="caption" muted style={{ fontWeight: font.semibold }}>
                 {t('restore')}
               </T>
             </Press>
@@ -380,28 +385,28 @@ function SkinCard({
         )}
       </View>
       <View style={styles.skinFoot}>
-        <T v="caption" numberOfLines={1} style={{ fontFamily: font.semibold, fontSize: 13, flex: 1 }}>
+        <T v="caption" numberOfLines={1} style={{ fontWeight: font.semibold, fontSize: 13, flex: 1 }}>
           {t(`skin.${skin.key}` as 'skin.classic')}
         </T>
         {inUse ? (
-          <T v="caption" style={{ color: theme.accent, fontFamily: font.semibold }}>
+          <T v="caption" style={{ color: theme.accent, fontWeight: font.semibold }}>
             {t('inUse')}
           </T>
         ) : owned ? (
-          <T v="caption" muted style={{ fontFamily: font.semibold }}>
+          <T v="caption" muted style={{ fontWeight: font.semibold }}>
             {t('use')}
           </T>
         ) : 'tokens' in u ? (
           <View style={[styles.cost, tokens < u.tokens && { opacity: 0.6 }]}>
             <Coin size={13} />
-            <T v="caption" style={{ fontFamily: font.bold }}>
+            <T v="caption" style={{ fontWeight: font.bold }}>
               {u.tokens}
             </T>
           </View>
         ) : 'pro' in u ? (
           <View style={[styles.cost, { backgroundColor: color.gold }]}>
-            <Ionicons name="diamond" size={11} color="#2A1A05" />
-            <T v="caption" style={{ fontFamily: font.black, color: '#2A1A05', fontSize: 11 }}>
+            <Ionicons name="diamond" size={11} color={color.goldInk} />
+            <T v="caption" style={{ fontWeight: font.black, color: color.goldInk, fontSize: 11 }}>
               PRO
             </T>
           </View>
@@ -450,13 +455,13 @@ function CraneRow({
       {inUse ? (
         <Ionicons name="checkmark-circle" size={22} color={accent} />
       ) : owned ? (
-        <T v="caption" muted style={{ fontFamily: font.semibold }}>
+        <T v="caption" muted style={{ fontWeight: font.semibold }}>
           {t('use')}
         </T>
       ) : 'tokens' in u ? (
         <View style={styles.cost}>
           <Coin size={13} />
-          <T v="caption" style={{ fontFamily: font.bold }}>
+          <T v="caption" style={{ fontWeight: font.bold }}>
             {u.tokens}
           </T>
         </View>
@@ -479,7 +484,7 @@ function CoinStack({ count }: { count: number }) {
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: color.bgRaised },
+  root: { flex: 1, backgroundColor: color.bg },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -496,7 +501,7 @@ const styles = StyleSheet.create({
     borderRadius: radius.xl,
     overflow: 'hidden',
     borderWidth: 1,
-    borderColor: 'rgba(233,160,106,0.5)',
+    borderColor: '#F2C9AC',
   },
   starterArt: { width: 86, height: 100, borderRadius: radius.md, overflow: 'hidden' },
   adRow: {
@@ -514,7 +519,7 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: 'rgba(255,193,94,0.14)',
+    backgroundColor: '#FFF3D1',
   },
   adBtn: {
     paddingHorizontal: 14,
@@ -534,7 +539,7 @@ const styles = StyleSheet.create({
     borderRadius: radius.xl,
     backgroundColor: color.surface,
     borderWidth: 1.5,
-    borderColor: color.border,
+    borderColor: color.surface,
     gap: 2,
   },
   badge: {
@@ -546,8 +551,8 @@ const styles = StyleSheet.create({
     borderBottomLeftRadius: 10,
     borderBottomRightRadius: 10,
   },
-  badgeText: { color: color.accentInk, fontFamily: font.bold, fontSize: 11, letterSpacing: 0.3 },
-  amount: { fontFamily: font.black, fontSize: 28, color: color.text, fontVariant: ['tabular-nums'] },
+  badgeText: { color: color.accentInk, fontWeight: font.bold, fontSize: 11 },
+  amount: { fontWeight: font.black, fontSize: 28, color: color.text, fontVariant: ['tabular-nums'] },
   price: {
     marginTop: space.md,
     alignSelf: 'stretch',
@@ -557,7 +562,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   priceSmall: { marginTop: 6, alignSelf: 'flex-start', paddingHorizontal: space.lg, height: 34 },
-  priceText: { color: color.accentInk, fontFamily: font.bold, fontSize: 15 },
+  priceText: { color: color.accentInk, fontWeight: font.bold, fontSize: 15 },
   proBanner: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -566,7 +571,7 @@ const styles = StyleSheet.create({
     borderRadius: radius.lg,
     overflow: 'hidden',
     borderWidth: 1,
-    borderColor: 'rgba(255,193,94,0.35)',
+    borderColor: '#F0D48A',
   },
   crown: {
     width: 36,
@@ -627,7 +632,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: space.lg,
     height: 46,
     borderRadius: radius.pill,
-    backgroundColor: '#1E2438',
+    backgroundColor: color.surface,
     borderWidth: 1,
     borderColor: color.borderStrong,
   },

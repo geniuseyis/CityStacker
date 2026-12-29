@@ -1,11 +1,5 @@
-import {
-  Sora_400Regular,
-  Sora_500Medium,
-  Sora_600SemiBold,
-  Sora_700Bold,
-  Sora_800ExtraBold,
-  useFonts,
-} from '@expo-google-fonts/sora';
+import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
+import { useFonts } from 'expo-font';
 import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
@@ -27,13 +21,7 @@ SystemUI.setBackgroundColorAsync(color.bg).catch(() => {});
 settleHeldRun();
 
 export default function RootLayout() {
-  const [loaded, error] = useFonts({
-    Sora_400Regular,
-    Sora_500Medium,
-    Sora_600SemiBold,
-    Sora_700Bold,
-    Sora_800ExtraBold,
-  });
+  const [loaded, error] = useFonts({ ...Ionicons.font, ...MaterialCommunityIcons.font });
   const { sound, music } = useSettings();
 
   useEffect(() => {
@@ -59,7 +47,7 @@ export default function RootLayout() {
   return (
     <GestureHandlerRootView style={{ flex: 1, backgroundColor: color.bg }}>
       <SafeAreaProvider>
-        <StatusBar style="light" />
+        <StatusBar style="dark" />
         <Stack
           screenOptions={{
             headerShown: false,

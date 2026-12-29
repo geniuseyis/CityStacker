@@ -1,9 +1,9 @@
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import Constants from 'expo-constants';
-import { LinearGradient } from 'expo-linear-gradient';
+import { StatusBar } from 'expo-status-bar';
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useMemo, useRef, useState, type ComponentProps } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { StyleSheet, View, useWindowDimensions } from 'react-native';
 import Animated, { FadeIn, FadeInDown, useReducedMotion } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { createGame, type GameState } from '@/engine';
@@ -30,6 +30,9 @@ export default function Home() {
   const game = useRef<GameState>(createGame(20261106, 'normal', { weather: 'clear' }));
   const [mode, setMode] = useState<Mode>('endless');
   const [focused, setFocused] = useState(true);
+  // sahne panelin üst kenarına oturur, aralarında boş zemin kalmaz
+  const { height } = useWindowDimensions();
+  const [sheet, setSheet] = useState(height * 0.43);
 
   // oyun ekranındayken vitrin animasyonu dursun
   useFocusEffect(
@@ -51,6 +54,7 @@ export default function Home() {
 
   return (
     <View style={styles.root}>
+      <StatusBar style="light" />
       {/* vitrin sahnesi ekranın üst kısmına sığar, alt panel kuleyi örtmez */}
       <GameCanvas
         game={game}
@@ -60,15 +64,8 @@ export default function Home() {
         demo
         paused={!focused}
         reducedMotion={settings.reducedMotion || systemCalm}
-        fit={0.52}
+        fit={(height - sheet + 28) / height}
         fitTop={insets.top + 36}
-      />
-
-      <LinearGradient
-        pointerEvents="none"
-        colors={['rgba(11,15,26,0)', 'rgba(11,15,26,0.75)', 'rgba(11,15,26,0.98)']}
-        locations={[0, 0.25, 0.5]}
-        style={styles.scrim}
       />
 
       <View style={[styles.top, { paddingTop: insets.top + space.sm }]}>
@@ -77,31 +74,31 @@ export default function Home() {
         </Press>
         {pro ? (
           <View style={styles.proBadge} accessibilityLabel={t('proActive')}>
-            <Ionicons name="diamond" size={12} color="#2A1A05" />
-            <T v="caption" style={{ color: '#2A1A05', fontFamily: font.black, letterSpacing: 0.6 }}>
+            <Ionicons name="diamond" size={12} color={color.goldInk} />
+            <T v="caption" style={{ color: color.goldInk, fontWeight: font.black }}>
               PRO
             </T>
           </View>
         ) : storeAvailable() ? (
           <Press label={t('pro')} hitSlop={6} onPress={() => router.push('/pro')} style={styles.proBtn}>
             <Ionicons name="diamond" size={16} color={color.gold} />
-            <T v="caption" style={{ color: color.gold, fontFamily: font.black, letterSpacing: 0.6 }}>
+            <T v="caption" style={{ color: color.gold, fontWeight: font.black }}>
               PRO
             </T>
           </Press>
         ) : null}
       </View>
 
-      <View style={[styles.bottom, { paddingBottom: insets.bottom + space.md }]}>
+      <View
+        style={[styles.bottom, { paddingBottom: insets.bottom + space.md }]}
+        onLayout={(e) => setSheet(e.nativeEvent.layout.height)}
+      >
         <Animated.View entering={FadeIn.duration(600)}>
-          <T v="label" style={{ color: theme.accent }}>
-            {t('best')} · {fmt(best)}
-          </T>
-          <T v="display" style={styles.word} accessibilityRole="header">
+          <T v="display" accessibilityRole="header">
             {name}
-            <T v="display" style={{ color: theme.accent }}>
-              .
-            </T>
+          </T>
+          <T v="body" muted>
+            {t('best')} {fmt(best)}
           </T>
         </Animated.View>
 
@@ -147,7 +144,7 @@ export default function Home() {
             icon="play"
             disabled={!canPlay}
             onPress={() => router.push({ pathname: '/play', params: { mode } })}
-            style={{ backgroundColor: theme.accent, shadowColor: theme.accent }}
+            style={{ backgroundColor: theme.accent }}
           />
         </Animated.View>
 
@@ -184,11 +181,7 @@ function ModeCard({
       onPress={onPress}
       label={`${title}, ${sub}`}
       selected={active}
-      style={[
-        styles.mode,
-        active && { borderColor: accent, backgroundColor: 'rgba(255,255,255,0.09)' },
-        dim && !active && { opacity: 0.6 },
-      ]}
+      style={[styles.mode, active && { borderColor: accent }, dim && !active && { opacity: 0.6 }]}
     >
       <View style={[styles.modeIcon, active && { backgroundColor: accent }]}>{icon}</View>
       <T v="heading" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={{ fontSize: 15 }}>
@@ -234,9 +227,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     height: 36,
     borderRadius: 18,
-    backgroundColor: 'rgba(11,15,26,0.5)',
-    borderWidth: 1,
-    borderColor: 'rgba(255,193,94,0.45)',
+    backgroundColor: color.floating,
   },
   proBadge: {
     flexDirection: 'row',
@@ -248,7 +239,6 @@ const styles = StyleSheet.create({
     borderRadius: 14,
     backgroundColor: color.gold,
   },
-  scrim: { ...StyleSheet.absoluteFill, top: '44%' },
   top: {
     position: 'absolute',
     left: 0,
@@ -258,8 +248,18 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
   },
-  bottom: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: space.lg, gap: space.md },
-  word: { marginTop: space.xs, fontFamily: font.black },
+  bottom: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    paddingHorizontal: space.lg,
+    paddingTop: space.lg,
+    gap: space.md,
+    backgroundColor: color.bg,
+    borderTopLeftRadius: 28,
+    borderTopRightRadius: 28,
+  },
   modes: { flexDirection: 'row', gap: space.sm },
   mode: {
     flex: 1,
@@ -268,8 +268,8 @@ const styles = StyleSheet.create({
     gap: 2,
     borderRadius: radius.lg,
     backgroundColor: color.surface,
-    borderWidth: 1,
-    borderColor: color.border,
+    borderWidth: 2,
+    borderColor: color.surface,
     minHeight: 104,
   },
   modeIcon: {

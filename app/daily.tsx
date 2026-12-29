@@ -1,5 +1,6 @@
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
+import { StatusBar } from 'expo-status-bar';
 import { useState, type ComponentProps } from 'react';
 import { Alert, ScrollView, StyleSheet, View } from 'react-native';
 import Animated, { FadeInDown, ZoomIn } from 'react-native-reanimated';
@@ -74,6 +75,7 @@ export default function Daily() {
 
   return (
     <View style={[styles.root, { paddingTop: insets.top }]}>
+      <StatusBar style="dark" />
       <View style={styles.header}>
         <T v="title">{t('dailyTitle')}</T>
         <IconButton icon="close" label={t('back')} size={38} onPress={leave} />
@@ -109,15 +111,15 @@ export default function Daily() {
                   style={[
                     styles.day,
                     done && styles.dayDone,
-                    today && !st.claimedToday && { borderColor: theme.accent, backgroundColor: theme.accent + '22' },
+                    today && !st.claimedToday && { borderColor: theme.accent, backgroundColor: theme.accent + '14' },
                     big && styles.dayBig,
                   ]}
                 >
                   <T v="caption" faint style={{ fontSize: 11 }}>
                     {d}
                   </T>
-                  {done ? <Ionicons name="checkmark" size={16} color={color.mint} /> : <Coin size={big ? 18 : 14} />}
-                  <T v="caption" style={{ fontFamily: font.bold, fontSize: 12 }}>
+                  {done ? <Ionicons name="checkmark" size={16} color={color.success} /> : <Coin size={big ? 18 : 14} />}
+                  <T v="caption" style={{ fontWeight: font.bold, fontSize: 12 }}>
                     {r}
                   </T>
                 </View>
@@ -155,13 +157,13 @@ export default function Daily() {
         {pro && (
           <Animated.View entering={FadeInDown.delay(60).duration(320)} style={[styles.card, styles.proCard]}>
             <LinearGradient
-              colors={['#3A2A12', '#1C1530']}
+              colors={['#FFF6DE', '#FFE9B3']}
               start={{ x: 0, y: 0 }}
               end={{ x: 1, y: 1 }}
               style={StyleSheet.absoluteFill}
             />
             <View style={styles.cardHead}>
-              <Ionicons name="diamond" size={18} color={color.gold} />
+              <Ionicons name="diamond" size={18} color="#B27700" />
               <T v="heading" style={{ flex: 1 }}>
                 {t('proGiftTitle')}
               </T>
@@ -189,8 +191,8 @@ export default function Daily() {
         {/* reklamla jeton */}
         {adsAvailable() && (
           <Animated.View entering={FadeInDown.delay(100).duration(320)} style={[styles.card, styles.row]}>
-            <View style={[styles.tile, { backgroundColor: color.gold + '22' }]}>
-              <Ionicons name="play" size={18} color={color.gold} />
+            <View style={[styles.tile, { backgroundColor: '#FFF3D1' }]}>
+              <Ionicons name="play" size={18} color="#B27700" />
             </View>
             <View style={{ flex: 1 }}>
               <T v="heading" style={{ fontSize: 15 }}>
@@ -208,7 +210,7 @@ export default function Daily() {
               style={[styles.smallBtn, { backgroundColor: theme.accent }]}
             >
               <Coin size={14} />
-              <T v="caption" style={{ color: color.accentInk, fontFamily: font.bold }}>
+              <T v="caption" style={{ color: color.accentInk, fontWeight: font.bold }}>
                 +{AD_TOKENS}
               </T>
             </Press>
@@ -243,7 +245,7 @@ export default function Daily() {
                   <View
                     style={[
                       styles.fill,
-                      { width: `${ratio * 100}%`, backgroundColor: m.done ? color.mint : theme.accent },
+                      { width: `${ratio * 100}%`, backgroundColor: m.done ? color.success : theme.accent },
                     ]}
                   />
                 </View>
@@ -252,17 +254,17 @@ export default function Daily() {
                 </T>
               </View>
               {m.claimed ? (
-                <Ionicons name="checkmark-circle" size={26} color={color.mint} />
+                <Ionicons name="checkmark-circle" size={26} color={color.success} />
               ) : (
                 <Press
                   label={`${t('claim')} +${m.reward}`}
                   hitSlop={6}
                   disabled={!m.done}
                   onPress={() => flash(claimMission(m.id))}
-                  style={[styles.smallBtn, { backgroundColor: m.done ? color.mint : color.surfaceStrong }]}
+                  style={[styles.smallBtn, { backgroundColor: m.done ? color.success : color.surfaceStrong }]}
                 >
                   <Coin size={14} />
-                  <T v="caption" style={{ color: m.done ? color.accentInk : color.text, fontFamily: font.bold }}>
+                  <T v="caption" style={{ color: m.done ? color.accentInk : color.text, fontWeight: font.bold }}>
                     +{m.reward}
                   </T>
                 </Press>
@@ -285,7 +287,7 @@ export default function Daily() {
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: color.bgRaised },
+  root: { flex: 1, backgroundColor: color.bg },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -294,7 +296,7 @@ const styles = StyleSheet.create({
     paddingTop: space.md,
   },
   card: { padding: space.lg, gap: space.md, borderRadius: radius.xl, backgroundColor: color.surface },
-  proCard: { overflow: 'hidden', borderWidth: 1, borderColor: 'rgba(255,193,94,0.35)' },
+  proCard: { overflow: 'hidden', borderWidth: 1, borderColor: '#F0D48A' },
   cardHead: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
   days: { flexDirection: 'row', gap: 6 },
   day: {
@@ -304,10 +306,10 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     borderRadius: radius.sm,
     borderWidth: 1.5,
-    borderColor: color.border,
-    backgroundColor: color.surface,
+    borderColor: color.bg,
+    backgroundColor: color.bg,
   },
-  dayDone: { borderColor: 'rgba(124,243,212,0.35)', backgroundColor: 'rgba(124,243,212,0.08)' },
+  dayDone: { borderColor: '#B9E3C3', backgroundColor: '#EAF7ED' },
   dayBig: { flex: 1.25 },
   doneRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 6 },
   row: { flexDirection: 'row', alignItems: 'center', gap: space.md },
@@ -320,7 +322,7 @@ const styles = StyleSheet.create({
     height: 34,
     borderRadius: radius.pill,
   },
-  track: { height: 5, borderRadius: 3, backgroundColor: 'rgba(255,255,255,0.1)', overflow: 'hidden' },
+  track: { height: 5, borderRadius: 3, backgroundColor: color.track, overflow: 'hidden' },
   fill: { height: '100%', borderRadius: 3 },
   toast: {
     position: 'absolute',
@@ -331,7 +333,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: space.lg,
     height: 46,
     borderRadius: radius.pill,
-    backgroundColor: '#1E2438',
+    backgroundColor: color.surface,
     borderWidth: 1,
     borderColor: color.borderStrong,
   },
