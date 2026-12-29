@@ -8,20 +8,11 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useT } from '@/i18n';
 import { ThemePreview } from '@/render/ThemePreview';
 import { adsAvailable, rewardedReady, showRewarded } from '@/services/ads';
-import {
-  STARTER,
-  TOKEN_PACKS,
-  buyStarter,
-  buyTokens,
-  priceOf,
-  restorePurchases,
-  storeAvailable,
-  type TokenPack,
-} from '@/services/purchases';
+import { buy, restorePurchases, useShop } from '@/services/purchases';
+import { STARTER_ID, STARTER_TOKENS } from '@/state/receipts';
 import { CRANES, SKINS, type CraneColor, type Skin } from '@/state/cosmetics';
 import {
   AD_TOKENS,
-  STARTER_TOKENS,
   adTokensLeft,
   buyCosmetic,
   grantAdTokens,
@@ -51,9 +42,17 @@ export default function Shop() {
   const look = useLook();
   const theme = look.theme;
   // satın alma yokken sadece görünüm sekmesi kalır
-  const selling = storeAvailable();
-  const [tab, setTab] = useState<Tab>(!selling || initial === 'style' ? 'style' : 'tokens');
-  const skins = SKINS.filter((sk) => selling || 'tokens' in sk.unlock || owns(p, sk));
+  const shop = useShop();
+  const selling = shop.open;
+  const [picked, setTab] = useState<Tab>(initial === 'style' ? 'style' : 'tokens');
+  const tab = selling ? picked : 'style';
+  const skins = SKINS.filter(
+    (sk) =>
+      owns(p, sk) ||
+      'tokens' in sk.unlock ||
+      ('pro' in sk.unlock && shop.plans.length > 0) ||
+      ('starter' in sk.unlock && shop.starter)
+  );
   const [busy, setBusy] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const adsLeft = adTokensLeft(p);
@@ -65,24 +64,18 @@ export default function Shop() {
 
   const fail = (reason: string) => {
     if (reason === 'cancelled') return;
-    Alert.alert(t('shopTitle'), reason === 'unavailable' ? t('purchaseUnavailable') : t('purchaseFailed'));
+    Alert.alert(
+      t('dockShop'),
+      t(reason === 'pending' ? 'purchasePending' : reason === 'unavailable' ? 'purchaseUnavailable' : 'purchaseFailed')
+    );
   };
 
-  const buy = async (pack: TokenPack) => {
+  const purchase = async (id: string, tokens: number) => {
     if (busy) return;
-    setBusy(pack.id);
-    const r = await buyTokens(pack);
+    setBusy(id);
+    const r = await buy(id);
     setBusy(null);
-    if (r.ok) flash(t('tokensAdded', { n: pack.tokens }));
-    else fail(r.reason);
-  };
-
-  const starter = async () => {
-    if (busy) return;
-    setBusy(STARTER.id);
-    const r = await buyStarter();
-    setBusy(null);
-    if (r.ok) flash(t('tokensAdded', { n: STARTER_TOKENS }));
+    if (r.ok) flash(t('tokensAdded', { n: tokens }));
     else fail(r.reason);
   };
 
@@ -134,7 +127,7 @@ export default function Shop() {
             value={tab}
             onChange={setTab}
             options={[
-              { key: 'tokens', label: t('tabTokens') },
+              { key: 'tokens', label: t(shop.packs.length > 0 ? 'tabTokens' : 'tabPro') },
               { key: 'style', label: t('tabStyle') },
             ]}
           />
@@ -147,12 +140,18 @@ export default function Shop() {
       >
         {tab === 'tokens' ? (
           <Animated.View key="tokens" entering={FadeIn.duration(200)} style={{ gap: space.lg }}>
-            <T v="body" muted style={{ fontSize: 14, lineHeight: 20 }}>
-              {t('shopHint')}
-            </T>
+            {shop.packs.length > 0 && (
+              <T v="body" muted style={{ fontSize: 14, lineHeight: 20 }}>
+                {t('shopHint')}
+              </T>
+            )}
 
-            {!p.starter && (
-              <Press label={t('starterTitle')} onPress={starter} style={styles.starter}>
+            {shop.starter && !p.starter && (
+              <Press
+                label={t('starterTitle')}
+                onPress={() => purchase(STARTER_ID, STARTER_TOKENS)}
+                style={styles.starter}
+              >
                 <LinearGradient
                   colors={['#FFF1E6', '#FFE0CB']}
                   start={{ x: 0, y: 0 }}
@@ -168,11 +167,11 @@ export default function Shop() {
                     {t('starterSub', { n: STARTER_TOKENS })}
                   </T>
                   <View style={[styles.price, styles.priceSmall, { backgroundColor: '#A9501B' }]}>
-                    {busy === STARTER.id ? (
+                    {busy === STARTER_ID ? (
                       <ActivityIndicator color={color.accentInk} size="small" />
                     ) : (
                       <T v="heading" style={styles.priceText}>
-                        {priceOf(STARTER)}
+                        {shop.price(STARTER_ID)}
                       </T>
                     )}
                   </View>
@@ -212,25 +211,13 @@ export default function Shop() {
             )}
 
             <View style={styles.grid}>
-              {TOKEN_PACKS.map((pack, i) => (
+              {shop.packs.map((pack, i) => (
                 <Animated.View key={pack.id} entering={FadeInDown.delay(i * 60).duration(320)} style={styles.cell}>
                   <Press
-                    label={`${pack.tokens} ${t('tokens')}, ${priceOf(pack)}`}
-                    onPress={() => buy(pack)}
-                    style={[styles.pack, pack.badge && { borderColor: theme.accent }]}
+                    label={`${pack.tokens} ${t('tokens')}, ${shop.price(pack.id)}`}
+                    onPress={() => purchase(pack.id, pack.tokens)}
+                    style={styles.pack}
                   >
-                    {pack.badge && (
-                      <View
-                        style={[
-                          styles.badge,
-                          { backgroundColor: pack.badge === 'best' ? color.success : theme.accent },
-                        ]}
-                      >
-                        <T v="caption" style={styles.badgeText}>
-                          {pack.badge === 'best' ? t('bestValue') : t('popular')}
-                        </T>
-                      </View>
-                    )}
                     <CoinStack count={Math.min(4, 1 + i)} />
                     <T style={styles.amount}>{pack.tokens}</T>
                     <T v="caption" faint>
@@ -242,7 +229,7 @@ export default function Shop() {
                         <ActivityIndicator color={color.accentInk} size="small" />
                       ) : (
                         <T v="heading" style={styles.priceText}>
-                          {priceOf(pack)}
+                          {shop.price(pack.id)}
                         </T>
                       )}
                     </View>
@@ -251,7 +238,7 @@ export default function Shop() {
               ))}
             </View>
 
-            {!pro && (
+            {!pro && shop.plans.length > 0 && (
               <Press label={t('pro')} onPress={() => router.push('/pro')} style={styles.proBanner}>
                 <LinearGradient
                   colors={['#FFF6DE', '#FFE9B3']}
@@ -278,7 +265,7 @@ export default function Shop() {
               </T>
             </Press>
             <T v="caption" faint style={{ textAlign: 'center' }}>
-              {t('storeNote')}
+              {t('storeNote')} {(shop.packs.length > 0 || shop.starter) && t('tokenNote')}
             </T>
           </Animated.View>
         ) : (
@@ -537,7 +524,7 @@ const styles = StyleSheet.create({
   cell: { width: '48.4%' },
   pack: {
     alignItems: 'center',
-    paddingTop: space.xl + 10,
+    paddingTop: space.lg,
     paddingBottom: space.md,
     paddingHorizontal: space.md,
     borderRadius: radius.xl,
@@ -546,16 +533,6 @@ const styles = StyleSheet.create({
     borderColor: color.surface,
     gap: 2,
   },
-  badge: {
-    position: 'absolute',
-    top: -1,
-    paddingHorizontal: 10,
-    height: 22,
-    justifyContent: 'center',
-    borderBottomLeftRadius: 10,
-    borderBottomRightRadius: 10,
-  },
-  badgeText: { color: color.accentInk, fontWeight: font.bold, fontSize: 11 },
   amount: { fontWeight: font.black, fontSize: 28, color: color.text, fontVariant: ['tabular-nums'] },
   price: {
     marginTop: space.md,

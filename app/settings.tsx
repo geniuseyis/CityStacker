@@ -12,7 +12,7 @@ import { useT } from '@/i18n';
 import { ThemePreview } from '@/render/ThemePreview';
 import { THEMES, isUnlocked, type SkyTheme } from '@/render/themes';
 import { tapFeedback } from '@/services/feedback';
-import { restorePurchases, storeAvailable } from '@/services/purchases';
+import { restorePurchases, useShop } from '@/services/purchases';
 import { resetProgress, updateSettings, useIsPro, useLook, useProgress, useSettings } from '@/state/store';
 import { Button, IconButton, Press, Segmented, T, Toggle } from '@/ui/components';
 import { leave } from '@/ui/nav';
@@ -28,7 +28,8 @@ export default function SettingsScreen() {
   const insets = useSafeAreaInsets();
   const look = useLook();
   const active = look.theme;
-  const selling = storeAvailable();
+  const shop = useShop();
+  const selling = shop.open;
 
   // ayarlar anında uygulanır; X ile çıkarken ekrana girildiği hale dönülebilsin
   const initial = useRef(s);
@@ -88,7 +89,7 @@ export default function SettingsScreen() {
         contentContainerStyle={{ paddingTop: space.sm, paddingBottom: insets.bottom + space.xxl, gap: space.xl }}
         showsVerticalScrollIndicator={false}
       >
-        {(selling || pro) && (
+        {(shop.plans.length > 0 || pro) && (
           <View style={styles.pad}>
             <Press label={t('pro')} onPress={() => router.push('/pro')} style={styles.proCard}>
               <LinearGradient

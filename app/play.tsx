@@ -42,7 +42,7 @@ import { GameCanvas } from '@/render/GameCanvas';
 import { renderShareCard } from '@/render/shareCard';
 import { onGameFinished, rewardedReady, showRewarded } from '@/services/ads';
 import { gameFeedback, tapFeedback } from '@/services/feedback';
-import { storeAvailable } from '@/services/purchases';
+import { useShop } from '@/services/purchases';
 import { shareImage } from '@/services/share';
 import { dailySeed, todayKey } from '@/state/daily';
 import type { RunResult } from '@/state/schema';
@@ -88,6 +88,7 @@ export default function Play() {
   const progress = useProgress();
   const { theme, skin, crane } = useLook();
   const pro = useIsPro();
+  const sellsTokens = useShop().packs.length > 0;
   // iOS'taki "Hareketi Azalt" açıksa oyun içi ayara bakmadan uyulur
   const systemCalm = useReducedMotion();
   const calm = settings.reducedMotion || systemCalm;
@@ -143,7 +144,7 @@ export default function Play() {
     progress.tokens >= continueCost(g) ||
     (pro && !freeUsed.current) ||
     (rewardedReady() && !adUsed.current) ||
-    storeAvailable();
+    sellsTokens;
 
   // GameCanvas her karede en güncel halini ref üzerinden çağırır
   const onEvents = (evs: GameEvent[]) => {
@@ -548,7 +549,7 @@ export default function Play() {
             livesLeft={MAX_CONTINUES - s.continues}
             free={pro && !freeUsed.current}
             ad={rewardedReady() && !adUsed.current}
-            shop={storeAvailable()}
+            shop={sellsTokens}
             accent={theme.accent}
             active={focused && awake}
             onBuy={() => doContinue('token')}

@@ -8,6 +8,7 @@ import { useEffect } from 'react';
 import { AppState } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { startStore } from '@/services/purchases';
 import { initSound, pauseMusic, setMusicEnabled, setSoundEnabled, startMusic } from '@/services/sound';
 import { getSettings, settleHeldRun, useSettings } from '@/state/store';
 import { AdHost } from '@/ui/AdHost';
@@ -35,6 +36,7 @@ export default function RootLayout() {
     return () => sub.remove();
   }, []);
 
+  useEffect(startStore, []);
   useEffect(() => setSoundEnabled(sound), [sound]);
   useEffect(() => setMusicEnabled(music), [music]);
 

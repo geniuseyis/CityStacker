@@ -8,7 +8,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { createGame, type GameState } from '@/engine';
 import { useT } from '@/i18n';
 import { GameCanvas } from '@/render/GameCanvas';
-import { storeAvailable } from '@/services/purchases';
+import { useShop } from '@/services/purchases';
 import { dailySeed, todayKey } from '@/state/daily';
 import { useIsPro, useLook, useProgress, useSettings } from '@/state/store';
 import { Button, Pill, Press, T } from '@/ui/components';
@@ -26,6 +26,7 @@ export default function Home() {
   const settings = useSettings();
   const progress = useProgress();
   const pro = useIsPro();
+  const shop = useShop();
   const { theme, skin, crane } = useLook();
   const systemCalm = useReducedMotion();
   const game = useRef<GameState>(createGame(20261106, 'normal', { weather: 'clear' }));
@@ -70,7 +71,7 @@ export default function Home() {
 
       <View style={[styles.top, { paddingTop: insets.top + space.sm }]}>
         <Press label={`${fmt(progress.tokens)} ${t('tokens')}`} hitSlop={6} onPress={() => router.push('/shop')}>
-          <Pill coin text={fmt(progress.tokens)} plus={storeAvailable()} />
+          <Pill coin text={fmt(progress.tokens)} plus={shop.packs.length > 0} />
         </Press>
         {pro ? (
           <View style={styles.proBadge} accessibilityLabel={t('proActive')}>
@@ -79,7 +80,7 @@ export default function Home() {
               PRO
             </T>
           </View>
-        ) : storeAvailable() ? (
+        ) : shop.plans.length > 0 ? (
           <Press label={t('pro')} hitSlop={6} onPress={() => router.push('/pro')} style={styles.proBtn}>
             <Ionicons name="diamond" size={16} color={color.gold} />
             <T v="caption" style={{ color: color.gold, fontWeight: font.black }}>

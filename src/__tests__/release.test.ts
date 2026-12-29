@@ -42,3 +42,24 @@ describe('yayin ayarlari', () => {
     }
   });
 });
+
+describe('satin alma guvenligi', () => {
+  const read = (p: string) => readFileSync(new URL(`../../${p}`, import.meta.url), 'utf8');
+  const swift = read('modules/city-store/ios/CityStoreModule.swift');
+
+  it('kopru yalnizca imzasi dogrulanan islemi disari verir', () => {
+    // her islem dongusu ve satin alma sonucu .verified suzgecinden gecer
+    expect(swift).not.toMatch(/unsafePayloadValue|payloadValue|\.unverified\(/);
+    const loops = swift.match(/for await result in/g)!.length;
+    expect(swift.match(/case \.verified\(let transaction\)/g)!.length).toBe(loops + 1);
+  });
+
+  it('urun kimlikleri Swift ya da ekranlara kopyalanmaz', () => {
+    expect(swift).not.toMatch(/citystacker\./);
+    for (const f of ['app/pro.tsx', 'app/(tabs)/shop.tsx']) expect(read(f)).not.toMatch(/'citystacker\.(pro|tokens)/);
+  });
+
+  it('reklam yokken Pro ekrani reklamsizlik satmaz', () => {
+    for (const d of [tr, en]) expect(`${d.proTagline} ${d.proBanner}`).not.toMatch(/reklam|\bads?\b/i);
+  });
+});

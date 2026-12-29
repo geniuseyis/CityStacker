@@ -10,7 +10,8 @@ import { PRIVACY_URL, TERMS_URL } from '@/config';
 import { useT } from '@/i18n';
 import { ThemePreview } from '@/render/ThemePreview';
 import { getTheme } from '@/render/themes';
-import { PRO_PRODUCTS, buyPro, priceOf, restorePurchases, storeAvailable, type ProProduct } from '@/services/purchases';
+import { adsAvailable } from '@/services/ads';
+import { buy, manageSubscription, restorePurchases, useShop } from '@/services/purchases';
 import { PRO_GIFT } from '@/state/store';
 import { useIsPro, useProgress } from '@/state/store';
 import { IconButton, Press, T } from '@/ui/components';
@@ -23,7 +24,9 @@ const HERO = 280;
 
 // mağaza bağlı değilken derin bağlantıyla da açılmasın
 export default function Pro() {
-  return storeAvailable() ? <ProScreen /> : <Redirect href="/" />;
+  const shop = useShop();
+  const pro = useIsPro();
+  return shop.plans.length > 0 || pro ? <ProScreen /> : <Redirect href="/" />;
 }
 
 function ProScreen() {
@@ -32,19 +35,32 @@ function ProScreen() {
   const { width } = useWindowDimensions();
   const pro = useIsPro();
   const state = useProgress().pro;
-  const [plan, setPlan] = useState<ProProduct>(PRO_PRODUCTS[1]);
+  const shop = useShop();
+  const { plans, price } = shop;
+  // önce yıllık seçili gelir, yoksa ilk plan
+  const [picked, setPicked] = useState<string | null>(null);
+  const plan = plans.find((x) => x.id === picked) ?? plans.find((x) => x.plan === 'yearly') ?? plans[0];
   const [busy, setBusy] = useState(false);
   const hero = getTheme('day');
 
-  const buy = async () => {
-    if (busy) return;
+  const purchase = async () => {
+    if (busy || !plan) return;
     setBusy(true);
-    const r = await buyPro(plan);
+    const r = await buy(plan.id);
     setBusy(false);
     if (r.ok) {
       Alert.alert(t('thanks'), t('proActive'));
     } else if (r.reason !== 'cancelled') {
-      Alert.alert(t('pro'), r.reason === 'unavailable' ? t('purchaseUnavailable') : t('purchaseFailed'));
+      Alert.alert(
+        t('pro'),
+        t(
+          r.reason === 'pending'
+            ? 'purchasePending'
+            : r.reason === 'unavailable'
+              ? 'purchaseUnavailable'
+              : 'purchaseFailed'
+        )
+      );
     }
   };
 
@@ -54,10 +70,12 @@ function ProScreen() {
   };
 
   const perks: { icon: IconName; title: string; sub: string }[] = [
-    { icon: 'ban', title: t('perkNoAds'), sub: t('perkNoAdsSub') },
+    // oyunda reklam yokken "reklamsız" diye bir şey satılmaz
+    ...(adsAvailable() ? [{ icon: 'ban' as const, title: t('perkNoAds'), sub: t('perkNoAdsSub') }] : []),
     { icon: 'heart', title: t('perkFreeLife'), sub: t('perkFreeLifeSub') },
     { icon: 'gift', title: t('perkWeekly', { n: PRO_GIFT }), sub: t('perkWeeklySub') },
     { icon: 'color-palette', title: t('perkSkies'), sub: t('perkSkiesSub') },
+    { icon: 'business', title: t('perkGold'), sub: t('perkGoldSub') },
   ];
 
   return (
@@ -129,18 +147,26 @@ function ProScreen() {
                   : t('proUntil', { date: new Date(state.until).toLocaleDateString(t.locale) })}
               </T>
             </View>
+            {state.until !== null && (
+              <Press label={t('manageSub')} onPress={manageSubscription} hitSlop={10}>
+                <T v="caption" style={styles.link}>
+                  {t('manageSub')}
+                </T>
+              </Press>
+            )}
           </View>
         ) : (
           <>
             <View style={{ gap: space.sm }} accessibilityRole="radiogroup">
-              {PRO_PRODUCTS.map((pr) => {
-                const on = pr.id === plan.id;
+              {plans.map((pr) => {
+                const on = pr.id === plan?.id;
+                const saving = pr.plan === 'yearly' ? shop.yearlySaving : 0;
                 return (
                   <Press
                     key={pr.id}
-                    label={`${t(`plan.${pr.plan}` as 'plan.weekly')}, ${priceOf(pr)}`}
+                    label={`${t(`plan.${pr.plan}` as 'plan.weekly')}, ${price(pr.id)}`}
                     selected={on}
-                    onPress={() => setPlan(pr)}
+                    onPress={() => setPicked(pr.id)}
                     style={[styles.plan, on && styles.planOn]}
                   >
                     <View style={[styles.radio, on && { borderColor: GOLD }]}>
@@ -149,10 +175,10 @@ function ProScreen() {
                     <View style={{ flex: 1 }}>
                       <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
                         <T v="heading">{t(`plan.${pr.plan}` as 'plan.weekly')}</T>
-                        {pr.badge && (
-                          <View style={[styles.tag, pr.badge === 'best' && { backgroundColor: '#CDEBD4' }]}>
+                        {saving >= 5 && (
+                          <View style={styles.tag}>
                             <T v="caption" style={styles.tagText}>
-                              {pr.badge === 'best' ? t('bestValue') : t('popular')}
+                              {t('savePct', { n: saving })}
                             </T>
                           </View>
                         )}
@@ -162,14 +188,14 @@ function ProScreen() {
                       </T>
                     </View>
                     <T v="number" style={{ fontSize: 18 }}>
-                      {priceOf(pr)}
+                      {price(pr.id)}
                     </T>
                   </Press>
                 );
               })}
             </View>
 
-            <Press label={t('proCta')} onPress={buy} style={styles.cta}>
+            <Press label={t('proCta')} onPress={purchase} style={styles.cta}>
               <LinearGradient
                 colors={['#FFD465', GOLD]}
                 start={{ x: 0, y: 0 }}
@@ -180,7 +206,7 @@ function ProScreen() {
                 <ActivityIndicator color={color.goldInk} />
               ) : (
                 <T v="heading" style={{ color: color.goldInk, fontWeight: font.bold, fontSize: 17 }}>
-                  {t('proCta')} · {priceOf(plan)}
+                  {t('proCta')} · {plan && price(plan.id) + (plan.plan === 'lifetime' ? '' : t(`unit.${plan.plan}`))}
                 </T>
               )}
             </Press>
