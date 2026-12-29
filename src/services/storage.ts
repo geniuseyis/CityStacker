@@ -22,6 +22,7 @@ function loadKey(): { key: string; fresh: boolean } {
 type Store = Pick<MMKV, 'getString' | 'set' | 'remove'>;
 
 let store: Store | null = null;
+let persistent = false;
 
 // keychain erişilemezse (çok nadir) ya da Expo Go'da MMKV yoksa
 // şifresiz diske düşmek yerine sadece bellekte tut
@@ -48,6 +49,7 @@ function db(): Store {
     // yanlış anahtarla açılıp bozuk veri okunmasın diye baştan başlanır.
     if (fresh && mmkv.existsMMKV(STORE_ID)) mmkv.deleteMMKV(STORE_ID);
     store = mmkv.createMMKV({ id: STORE_ID, encryptionKey: key, encryptionType: 'AES-256' });
+    persistent = true;
   } catch {
     store = memoryStore();
   }
@@ -65,11 +67,14 @@ export function readJSON<T>(key: string, parse: (raw: unknown) => T): T {
   return parse(raw);
 }
 
-export function writeJSON(key: string, value: unknown) {
+// kayıt gerçekten diske yazıldıysa true. Oyun için önemi yok ama satın alınan
+// jeton, yazıldığından emin olmadan mağazaya "teslim edildi" denmez.
+export function writeJSON(key: string, value: unknown): boolean {
   try {
     db().set(key, JSON.stringify(value));
+    return persistent;
   } catch {
-    /* disk dolu vs. — oyunu durdurmaya değmez */
+    return false;
   }
 }
 

@@ -4,14 +4,15 @@ import { isOwned, type Unlock } from './cosmetics';
 import { todayKey } from './daily';
 import { allowedLook } from './look';
 import { advance, missionsFor, type Mission } from './missions';
+import { STARTER_ID, hasStarter, proFrom, tokensIn, type Receipt } from './receipts';
 import {
   MAX_RUNS,
   MAX_TOKENS,
+  MAX_TXS,
   isProActive,
   parseHeldRun,
   parseProgress,
   parseSettings,
-  type ProPlan,
   type Progress,
   type RunEntry,
   type RunResult,
@@ -29,7 +30,6 @@ export const DAILY_REWARDS = [2, 3, 4, 5, 6, 8, 12];
 export const AD_TOKENS = 3;
 export const AD_DAILY_MAX = 5;
 export const PRO_GIFT = 10;
-export const STARTER_TOKENS = 30;
 
 type State = { settings: Settings; progress: Progress };
 
@@ -78,10 +78,13 @@ export function updateSettings(patch: Partial<Settings>) {
   emit();
 }
 
-function setProgress(next: Progress) {
+let saved = true; // son kayıt diske ulaştı mı
+
+function setProgress(next: Progress): boolean {
   state = { ...get(), progress: next };
-  writeJSON(K_PROGRESS, next);
+  saved = writeJSON(K_PROGRESS, next);
   emit();
+  return saved;
 }
 
 const clampTokens = (n: number) => Math.max(0, Math.min(MAX_TOKENS, Math.floor(n)));
@@ -93,24 +96,34 @@ export function spendTokens(n: number): boolean {
   return true;
 }
 
-export function addTokens(n: number) {
+/* --------------------------- satın alma --------------------------- */
+
+// Parası ödenmiş bir işlemi teslim eder. Jeton ile işlem numarası tek yazımda kaydedilir;
+// araya çökme girerse mağaza işlemi yeniden gönderir ama jeton ikinci kez verilmez.
+// Dönen değer false ise kayıt diske yazılamamıştır, işlem mağazada açık bırakılmalı.
+export function deliver(r: Receipt): boolean {
   const p = get().progress;
-  if (!Number.isFinite(n) || n <= 0) return;
-  setProgress({ ...p, tokens: clampTokens(p.tokens + n) });
+  // jeton bellekte verilmiş ama yazılamamış olabilir, o zaman yazmayı yeniden dene
+  if (p.txs.includes(r.id)) return saved || setProgress(p);
+  const tokens = r.revoked ? 0 : tokensIn(r.productId);
+  return setProgress({
+    ...p,
+    tokens: clampTokens(p.tokens + tokens),
+    starter: p.starter || (r.productId === STARTER_ID && !r.revoked),
+    txs: [...p.txs, r.id].slice(-MAX_TXS),
+  });
+}
+
+// Mağazanın şu an geçerli saydığı alımlar. Listede olmayan (biten, iade edilen) düşer.
+export function applyReceipts(list: Receipt[]) {
+  const p = get().progress;
+  const pro = proFrom(list);
+  const starter = hasStarter(list);
+  if (starter === p.starter && pro?.plan === p.pro?.plan && pro?.until === p.pro?.until) return;
+  setProgress({ ...p, pro, starter });
 }
 
 /* ------------------------------ Pro ------------------------------ */
-
-// mağaza doğruladıktan sonra çağrılır (bkz. services/purchases)
-export function setPro(plan: ProPlan | null) {
-  const p = get().progress;
-  if (!plan) {
-    setProgress({ ...p, pro: null });
-    return;
-  }
-  const until = plan === 'lifetime' ? null : Date.now() + (plan === 'weekly' ? 7 : 30) * DAY;
-  setProgress({ ...p, pro: { plan, until } });
-}
 
 export function useIsPro() {
   return isProActive(useProgress().pro);
@@ -226,13 +239,6 @@ export function buyCosmetic(item: { id: string; unlock: Unlock }): boolean {
   return true;
 }
 
-// başlangıç paketi: tek seferlik jeton + bakır kat stili
-export function grantStarter() {
-  const p = get().progress;
-  if (p.starter) return;
-  setProgress({ ...p, starter: true, tokens: clampTokens(p.tokens + STARTER_TOKENS) });
-}
-
 export function markTutorialDone() {
   setProgress({ ...get().progress, tutorialDone: true });
 }
@@ -296,6 +302,7 @@ export function resetProgress() {
     pro: p.pro,
     proGiftAt: p.proGiftAt,
     starter: p.starter,
+    txs: p.txs,
     streak: p.streak,
     adTokens: p.adTokens,
     missions: p.missions,

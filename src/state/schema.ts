@@ -27,7 +27,7 @@ export type RunResult = RunStats & {
   record: RunRecord | null; // rekor kırılırsa hayalet olarak saklanır
 };
 
-export type ProPlan = 'weekly' | 'monthly' | 'lifetime';
+export type ProPlan = 'weekly' | 'monthly' | 'yearly' | 'lifetime';
 
 // until: abonelik bitişi (ms), ömür boyu için null
 export type ProState = { plan: ProPlan; until: number | null };
@@ -55,6 +55,7 @@ export type Progress = {
   adTokens: { date: string; count: number } | null;
   proGiftAt: number;
   starter: boolean;
+  txs: string[]; // teslim edilmiş mağaza işlemleri, aynı ödeme iki kez jeton vermesin
   ghosts: Partial<Record<Difficulty, RunRecord>>;
 };
 
@@ -76,6 +77,7 @@ export const START_TOKENS = 5;
 export const MAX_TOKENS = 99999;
 const MAX_RUNS = 30;
 const MAX_GHOST_INPUTS = 3000;
+export const MAX_TXS = 500;
 
 export const DEFAULT_PROGRESS: Progress = {
   tokens: START_TOKENS,
@@ -94,6 +96,7 @@ export const DEFAULT_PROGRESS: Progress = {
   adTokens: null,
   proGiftAt: 0,
   starter: false,
+  txs: [],
   ghosts: {},
 };
 
@@ -111,6 +114,7 @@ const date = (v: unknown) => {
   return s && DATE_RE.test(s) ? s : null;
 };
 const ID_RE = /^[a-z0-9.]{1,40}$/;
+const TX_RE = /^\d{1,20}$/;
 
 export function parseSettings(raw: unknown): Settings {
   if (!isObj(raw)) return { ...DEFAULT_SETTINGS };
@@ -145,11 +149,13 @@ function parseRun(v: unknown): RunEntry | null {
   };
 }
 
-// Not: gerçek satın almada Pro durumu mağazadan (RevenueCat) okunur, buradaki
-// kayıt sadece çevrimdışıyken son bilinen durumu göstermek için.
+const PLANS: ProPlan[] = ['weekly', 'monthly', 'yearly', 'lifetime'];
+
+// Pro'nun asıl sahibi mağaza: uygulama her açıldığında ve öne geldiğinde oradan
+// okunur (services/purchases). Buradaki kayıt ilk kare için son bilinen durum.
 function parsePro(v: unknown): ProState | null {
   if (!isObj(v)) return null;
-  const plan = v.plan === 'weekly' || v.plan === 'monthly' || v.plan === 'lifetime' ? v.plan : null;
+  const plan = PLANS.find((x) => x === v.plan);
   if (!plan) return null;
   const until = plan === 'lifetime' ? null : typeof v.until === 'number' && Number.isFinite(v.until) ? v.until : 0;
   return { plan, until };
@@ -202,7 +208,8 @@ export function parseHeldRun(v: unknown): RunResult | null {
 
 export function parseProgress(raw: unknown): Progress {
   const d = DEFAULT_PROGRESS;
-  if (!isObj(raw)) return { ...d, best: { ...d.best }, runs: [], owned: [], streak: { ...d.streak }, ghosts: {} };
+  if (!isObj(raw))
+    return { ...d, best: { ...d.best }, runs: [], owned: [], streak: { ...d.streak }, txs: [], ghosts: {} };
   const best = isObj(raw.best) ? raw.best : {};
   const daily = isObj(raw.daily) ? raw.daily : null;
   const dailyDate = daily ? date(daily.date) : null;
@@ -255,6 +262,9 @@ export function parseProgress(raw: unknown): Progress {
     adTokens: ad && adDate ? { date: adDate, count: int(ad.count, 0, 100) } : null,
     proGiftAt: int(raw.proGiftAt, 0),
     starter: bool(raw.starter, false),
+    txs: Array.isArray(raw.txs)
+      ? raw.txs.filter((x): x is string => typeof x === 'string' && TX_RE.test(x)).slice(-MAX_TXS)
+      : [],
     ghosts,
   };
 }
