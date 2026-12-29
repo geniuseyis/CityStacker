@@ -4,17 +4,17 @@
 
 # CityStacker
 
-**Doğru anı bekle, kuleni dik.**
+**Doğru anda bırak, kuleni yükselt.**
 
 <br>
 
-<img src="docs/screenshots/hero.jpg" alt="CityStacker — Doğru anı bekle, kuleni dik" width="100%">
+<img src="docs/screenshots/hero.jpg" alt="CityStacker: Doğru anda bırak, kuleni yükselt" width="100%">
 
 <br>
 <br>
 
 Vinçte sallanan katı doğru anda bırakıp kuleni yükselttiğin, gerçek fizikle çalışan,<br>
-iOS ve Android için modern bir kule oyunu.
+iPhone için bir kule oyunu.
 
 <br>
 
@@ -52,12 +52,20 @@ iOS ve Android için modern bir kule oyunu.
 
 ## Ekranlar
 
-<p align="center"><img src="docs/screenshots/01-play.jpg" width="100%" alt="Oynanış: fizik gerçek, kule senin"></p>
-<p align="center"><img src="docs/screenshots/02-weather.jpg" width="100%" alt="Hava: her oyun başka bir gökyüzü"></p>
-<p align="center"><img src="docs/screenshots/03-ghost.jpg" width="100%" alt="Hayalet: rekorunla yarış"></p>
-<p align="center"><img src="docs/screenshots/04-continue.jpg" width="100%" alt="Devam: kaldığın yerden sürdür"></p>
-<p align="center"><img src="docs/screenshots/05-daily.jpg" width="100%" alt="Günlük: seri, görevler, rekorlar"></p>
-<p align="center"><img src="docs/screenshots/06-style.jpg" width="100%" alt="Mağaza: kuleni kendine göre giydir"></p>
+<table>
+  <tr>
+    <td width="25%"><img src="docs/screenshots/01-birak.jpg" width="100%" alt="Doğru anda bırak, kuleni yükselt"></td>
+    <td width="25%"><img src="docs/screenshots/02-kombo.jpg" width="100%" alt="Tam ortala, kombo yap"></td>
+    <td width="25%"><img src="docs/screenshots/03-devrilen-kat.jpg" width="100%" alt="Kenarı aşan kat devrilir"></td>
+    <td width="25%"><img src="docs/screenshots/04-firtina.jpg" width="100%" alt="Fırtınada kur, çok puan al"></td>
+  </tr>
+  <tr>
+    <td width="25%"><img src="docs/screenshots/05-gokyuzu.jpg" width="100%" alt="Yükseldikçe yeni gökyüzü aç"></td>
+    <td width="25%"><img src="docs/screenshots/06-kat-stilleri.jpg" width="100%" alt="Kuleni kendine göre giydir"></td>
+    <td width="25%"><img src="docs/screenshots/07-rekor.jpg" width="100%" alt="Kendi rekorunla yarış"></td>
+    <td width="25%"><img src="docs/screenshots/08-gorevler.jpg" width="100%" alt="Her gün yeni görevler"></td>
+  </tr>
+</table>
 
 <p align="center"><sub>Telefon ekranları, uygulamanın Android emülatöründen alınmış gerçek görüntüleridir.</sub></p>
 
