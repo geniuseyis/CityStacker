@@ -23,6 +23,7 @@ import {
   COMBO_TIME,
   LIVES_MAX,
   MAX_CONTINUES,
+  UNREST_WARN,
   WEATHER,
   canContinue,
   continueCost,
@@ -112,6 +113,7 @@ export default function Play() {
   const [popup, setPopup] = useState<Popup | null>(null);
   const [paused, setPaused] = useState(false);
   const [over, setOver] = useState<Over | null>(null);
+  const [panelTop, setPanelTop] = useState<number | null>(null); // sonuç panelinin üst kenarı
   const [focused, setFocused] = useState(true);
   const [awake, setAwake] = useState(true); // uygulama önde mi
   const freeUsed = useRef(false); // Pro: oyun başına bir ücretsiz hak
@@ -119,6 +121,7 @@ export default function Play() {
   const streak = useRef({ now: 0, best: 0 }); // üst üste mükemmel (görevler için)
   const [ghostFloors, setGhostFloors] = useState(0);
   const passed = useRef(false);
+  const warned = useRef(false); // sallanma uyarısı oyunda bir kez
   const [intro, setIntro] = useState(true);
   const [sharing, setSharing] = useState(false);
   const bold = useTypeface(require('@expo-google-fonts/sora/800ExtraBold/Sora_800ExtraBold.ttf'));
@@ -155,6 +158,9 @@ export default function Play() {
         if (ghost && !passed.current && s.blocks.length > ghost.floors) {
           passed.current = true;
           show(t('ghostBeaten'), 'perfect', 1400);
+        } else if (!warned.current && s.unrest > UNREST_WARN) {
+          warned.current = true;
+          show(t('unrest'), 'good', 2200);
         } else if (ev.grade === 'perfect')
           show(ev.combo > 1 ? `${t('perfect')} ×${ev.combo}` : t('perfect'), 'perfect');
         else if (ev.grade === 'good') show(`${t('good')} ×${ev.combo}`, 'good', 650);
@@ -265,6 +271,8 @@ export default function Play() {
     adUsed.current = false;
     streak.current = { now: 0, best: 0 };
     passed.current = false;
+    warned.current = false;
+    setPanelTop(null);
     setIntro(true);
     setOver(null);
     setPopup(null);
@@ -359,6 +367,7 @@ export default function Play() {
           demo={shotMode}
           loop={false}
           clear={insets.top + space.sm + HUD_H}
+          finaleY={over?.stage === 'results' && panelTop !== null ? panelTop - space.lg : null}
           ghost={ghost}
           onGhostFloors={setGhostFloors}
           onEvents={onEvents}
@@ -366,7 +375,11 @@ export default function Play() {
       </Pressable>
 
       {/* HUD */}
-      <View pointerEvents="box-none" style={[styles.hud, { paddingTop: insets.top + space.sm }]}>
+      <View
+        pointerEvents={over ? 'none' : 'box-none'}
+        // kapanışta yalnızca kule ve sonuç kalsın
+        style={[styles.hud, { paddingTop: insets.top + space.sm }, over?.stage === 'results' && { opacity: 0 }]}
+      >
         {/* tek sıra: vinç kirişinin üstünde kalır */}
         <View style={styles.hudRow} pointerEvents="box-none">
           <View style={styles.side} pointerEvents="box-none">
@@ -551,9 +564,13 @@ export default function Play() {
         <Animated.View
           entering={FadeIn.duration(220)}
           accessibilityViewIsModal
-          style={[styles.overlay, { paddingBottom: insets.bottom + space.lg }]}
+          style={[styles.overlay, styles.finale, { paddingBottom: insets.bottom + space.lg }]}
         >
-          <Animated.View entering={FadeInDown.springify().damping(18)} style={{ width: '100%' }}>
+          <Animated.View
+            entering={FadeInDown.springify().damping(18)}
+            onLayout={(e) => setPanelTop(e.nativeEvent.layout.y)}
+            style={{ width: '100%' }}
+          >
             <Panel style={styles.sheet}>
               <T v="label" style={{ textAlign: 'center', color: theme.accent }}>
                 {t(`reason.${over.reason}` as 'reason.miss')}
@@ -789,6 +806,7 @@ const styles = StyleSheet.create({
     justifyContent: 'flex-end',
     padding: space.lg,
   },
+  finale: { backgroundColor: 'rgba(0,0,0,0.08)' }, // kule görünür kalsın
   sheet: { padding: space.xl, gap: space.lg },
   bigScore: {
     fontWeight: font.black,

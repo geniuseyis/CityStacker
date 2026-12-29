@@ -14,6 +14,7 @@ export const tr = {
   tutorial2: 'Alttakinin tam üstüne gelince dokun',
   tutorial3: 'Hizalı bırakışlar kombo yapar',
   perfect: 'Mükemmel',
+  unrest: 'Kule sallanıyor, tam ortala',
   good: 'İyi',
   saveAndExit: 'Kaydet ve Çık',
   unsavedTitle: 'Değişiklikler kaydedilsin mi?',

@@ -16,6 +16,7 @@ export const en: Dict = {
   tutorial2: 'Tap when it lines up with the one below',
   tutorial3: 'Clean drops build combos',
   perfect: 'Perfect',
+  unrest: 'Tower is swaying, center it',
   good: 'Good',
   saveAndExit: 'Save and Exit',
   unsavedTitle: 'Save your changes?',

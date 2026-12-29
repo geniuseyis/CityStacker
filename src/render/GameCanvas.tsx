@@ -34,6 +34,8 @@ type Props = {
   fitTop?: number;
   // vinç kirişi bu y'nin altında kalır, üst göstergelerle çakışmaz
   clear?: number;
+  // oyun bitince kamera uzaklaşır, zemin ekranda bu y'ye oturur
+  finaleY?: number | null;
   // nişan yardımı: tahmini iniş noktasını çiz
   guide?: boolean;
   // hayalet modu: bu kayıt oyuncuyla aynı adımda yeniden oynatılır
@@ -60,6 +62,7 @@ export function GameCanvas({
   fit = 1,
   fitTop = 0,
   clear = 0,
+  finaleY = null,
   guide,
   ghost,
   onGhostFloors,
@@ -70,8 +73,36 @@ export function GameCanvas({
   const scene = useRef<Scene | null>(null);
   if (!scene.current) scene.current = new Scene(theme);
 
-  const live = useRef({ paused, onEvents, onGhostFloors, width, height, demo, loop, fit, fitTop, clear, guide, ghost });
-  live.current = { paused, onEvents, onGhostFloors, width, height, demo, loop, fit, fitTop, clear, guide, ghost };
+  const live = useRef({
+    paused,
+    onEvents,
+    onGhostFloors,
+    width,
+    height,
+    demo,
+    loop,
+    fit,
+    fitTop,
+    clear,
+    finaleY,
+    guide,
+    ghost,
+  });
+  live.current = {
+    paused,
+    onEvents,
+    onGhostFloors,
+    width,
+    height,
+    demo,
+    loop,
+    fit,
+    fitTop,
+    clear,
+    finaleY,
+    guide,
+    ghost,
+  };
 
   useEffect(() => {
     scene.current!.setTheme(theme);
@@ -153,7 +184,8 @@ export function GameCanvas({
         L.fitTop,
         !!L.guide,
         ghostRun?.s ?? null,
-        L.clear
+        L.clear,
+        L.finaleY
       );
     };
 

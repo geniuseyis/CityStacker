@@ -33,6 +33,10 @@ import type { SkyTheme } from './themes';
 
 const SPAN = 260; // arka plan katmanlarının ekran dışına taşma payı
 const JIB_Y = 92; // vinç kirişinin üst kenarı
+const HANG_TILT = 0.45; // asılı kat, ip açısının bu kadarıyla eğilir
+const HANG_MAX = 13; // derece
+const FINALE_TIME = 1.3; // kapanışta uzaklaşma süresi (sn)
+const FINALE_MIN = 0.07; // en küçük ölçek, ~70 kat sığar; daha yükseğinin tepesi görünür
 
 type Particle = {
   x: number;
@@ -76,6 +80,8 @@ export class Scene {
   private falling: Falling[] = [];
   private flash = 0;
   private time = 0;
+  private tilt = 0; // asılı katın görünen eğimi (derece), motoru etkilemez
+  private finale = 0; // 0 oyun, 1 kulenin tamamı
   private hook = { x: VIEW_W / 2, y: PIVOT_Y + 40 };
 
   private skin = 'classic';
@@ -372,18 +378,20 @@ export class Scene {
     this.rings = [];
     this.falling = [];
     this.flash = 0;
+    this.tilt = 0;
+    this.finale = 0;
   }
 
   /* ------------------------------ çizim ------------------------------ */
 
-  private skyShader(alt: number, top: number, bottom: number) {
+  private skyShader(alt: number, top: number, bottom: number, moving = false) {
     const q = Math.round(alt * 100);
-    let sh = this.skyCache.get(q);
+    let sh = moving ? undefined : this.skyCache.get(q);
     if (!sh) {
       const t = this.theme;
       const a = q / 100;
       sh = linear(0, top, 0, bottom, [mix(t.skyLow[0], t.skyHigh[0], a), mix(t.skyLow[1], t.skyHigh[1], a)]);
-      this.skyCache.set(q, sh);
+      if (!moving) this.skyCache.set(q, sh);
     }
     return sh;
   }
@@ -400,19 +408,50 @@ export class Scene {
     fitTop = 0,
     guide = false,
     ghost: GameState | null = null,
-    clear = 0
+    clear = 0,
+    finaleY: number | null = null
   ): SkPicture {
     this.time += dt;
     this.step(dt, s);
+    if (finaleY === null) this.finale = 0;
+    else this.finale = this.reducedMotion ? 1 : Math.min(1, this.finale + dt / FINALE_TIME);
 
-    const k = Math.min(width / VIEW_W, fitHeight / VIEW_H, (fitTop + fitHeight - clear) / (VIEW_H - JIB_Y));
-    const side = (width / k - VIEW_W) / 2;
+    const near = Math.min(width / VIEW_W, fitHeight / VIEW_H, (fitTop + fitHeight - clear) / (VIEW_H - JIB_Y));
+    let k = near;
+    let oy = fitTop + fitHeight - VIEW_H * k;
+    // Kapanış: kamera uzaklaşır, zemin finaleY'ye oturur ve kulenin tamamı görünür.
+    // Motorun durumuna dokunulmaz, sahne kaydırılmış bir kopyayla çizilir.
+    const e = this.finale;
+    let far = near;
+    let skyTop = oy;
+    let skyLow = oy + GROUND_Y * k;
+    if (finaleY !== null) {
+      const tall = Math.max(1, s.blocks.length) * BLOCK;
+      far = Math.min(near, Math.max(FINALE_MIN, (finaleY - clear) / (tall + BLOCK * 0.6)));
+      const m = e * e * (3 - 2 * e);
+      k = near + (far - near) * m;
+      oy += (finaleY - GROUND_Y * far - oy) * m;
+      // gökyüzü geçişi küçülen sahneyle sıkışmasın, ekranın üstünden ufka uzansın
+      skyTop *= 1 - m;
+      skyLow += (finaleY - skyLow) * m;
+      let lo = Infinity;
+      let hi = -Infinity;
+      for (const b of s.blocks) {
+        lo = Math.min(lo, b.cx);
+        hi = Math.max(hi, b.cx);
+      }
+      const mid = s.blocks.length ? VIEW_W / 2 - (lo + hi) / 2 : 0;
+      // sığmayacak kadar yüksekse tepesi görünür kalır
+      const over = Math.max(0, tall - (finaleY - clear) / far + BLOCK * 0.6);
+      s = { ...s, camX: s.camX + (mid - s.camX) * m, camY: s.camY + (over - s.camY) * m };
+    }
+    const side = (width / Math.min(k, far) - VIEW_W) / 2;
     if (side + 40 > this.span) {
       this.span = Math.ceil(side) + 80;
       this.buildBackground();
     }
     const ox = (width - VIEW_W * k) / 2;
-    const oy = fitTop + fitHeight - VIEW_H * k;
+    const topV = -oy / k - BLOCK * 2; // görünen alanın üstü, sahne biriminde
     const t = this.theme;
     const alt = smooth(0, 3200, s.camY);
 
@@ -421,7 +460,7 @@ export class Scene {
     const p = this.p;
 
     // gökyüzü tüm ekranı kaplar
-    p.setShader(this.skyShader(alt, oy, oy + GROUND_Y * k));
+    p.setShader(this.skyShader(alt, skyTop, skyLow, e > 0));
     c.drawRect(R(0, 0, width, height), p);
     p.setShader(null);
 
@@ -492,7 +531,7 @@ export class Scene {
 
     // zemin
     const gy = GROUND_Y + s.camY;
-    const below = (height - fitTop - fitHeight) / k;
+    const below = Math.max(0, (height - oy) / k - VIEW_H);
     if (gy < VIEW_H + 40 + below) {
       p.setShader(linear(0, gy, 0, gy + 160, [t.ground, mix(t.ground, '#000000', 0.5)]));
       c.drawRect(R(-this.span, gy, VIEW_W + this.span * 2, 400 + below), p);
@@ -538,7 +577,10 @@ export class Scene {
     if (s.weather === 'storm') {
       p.setColor(C('#0E161D'));
       p.setAlphaf(0.3);
-      c.drawRect(R(-this.span, -400, VIEW_W + this.span * 2, VIEW_H + 800 + below), p);
+      c.drawRect(
+        R(-this.span, Math.min(-400, topV), VIEW_W + this.span * 2, VIEW_H + below + 400 - Math.min(-400, topV)),
+        p
+      );
       p.setAlphaf(1);
     }
 
@@ -550,7 +592,7 @@ export class Scene {
     for (let i = 0; i < n; i++) {
       const b = s.blocks[i];
       const y = levelTop(b.level) + s.camY;
-      if (y > VIEW_H + BLOCK || y < -BLOCK * 2 - 400) continue;
+      if (y > VIEW_H + BLOCK || y < topV) continue;
       const x = blockViewX(s, i) - BLOCK / 2;
       const slope = i > 0 ? (Math.atan((leanAt(s, i) - leanAt(s, i - 1)) / BLOCK) * 180) / Math.PI : 0;
       c.save();
@@ -569,12 +611,20 @@ export class Scene {
     }
 
     if (guide) this.drawGuide(c, s);
-    this.drawCrane(c, s);
+    // kapanışta vinç yukarı çekilir
+    if (e < 1) {
+      c.save();
+      c.translate(0, -e * 900);
+      this.drawCrane(c, s);
+      c.restore();
+    }
 
     if (s.cur) {
       c.save();
       c.translate(s.cur.x, s.cur.y);
       if (s.cur.rot) c.rotate(s.cur.rot, BLOCK / 2, BLOCK);
+      // merkez etrafında döner: göz hizası motorun hesapladığı merkezle aynı kalır
+      else if (this.tilt) c.rotate(this.tilt, BLOCK / 2, BLOCK / 2);
       c.drawPicture(this.blockPic(s.cur.style, s.cur.lit, n === 0 && s.phase !== 'falling'));
       c.restore();
     }
@@ -655,8 +705,14 @@ export class Scene {
     c.drawLine(cx, PIVOT_Y, hx, hy - 12, st);
     if (end && s.cur) {
       st.setStrokeWidth(1.2);
-      c.drawLine(hx, hy - 12, s.cur.x + 8, s.cur.y, st);
-      c.drawLine(hx, hy - 12, s.cur.x + BLOCK - 8, s.cur.y, st);
+      const a = (this.tilt * Math.PI) / 180;
+      const mx = s.cur.x + BLOCK / 2;
+      const my = s.cur.y + BLOCK / 2;
+      for (const dx of [8 - BLOCK / 2, BLOCK / 2 - 8]) {
+        const x = mx + dx * Math.cos(a) + (BLOCK / 2) * Math.sin(a);
+        const y = my + dx * Math.sin(a) - (BLOCK / 2) * Math.cos(a);
+        c.drawLine(hx, hy - 12, x, y, st);
+      }
     }
     p.setColor(C(crane));
     c.drawRRect(Skia.RRectXY(R(hx - 5, hy - 18, 10, 8), 2, 2), p);
@@ -805,6 +861,14 @@ export class Scene {
   private step(dt: number, s: GameState) {
     this.stepWeather(dt, s);
     if (this.flash > 0) this.flash = Math.max(0, this.flash - dt * 2.2);
+
+    // asılı kat iple birlikte eğilir, bırakılınca hızla düzelir
+    const want =
+      s.phase === 'swinging' && !this.reducedMotion
+        ? Math.max(-HANG_MAX, Math.min(HANG_MAX, ((-s.theta * 180) / Math.PI) * HANG_TILT))
+        : 0;
+    this.tilt += (want - this.tilt) * Math.min(1, dt * (s.phase === 'swinging' ? 14 : 18));
+    if (Math.abs(this.tilt) < 0.05 && want === 0) this.tilt = 0;
 
     if (!ropeEnd(s)) {
       // kanca yukarı toplanır
