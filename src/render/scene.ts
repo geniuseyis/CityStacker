@@ -32,6 +32,7 @@ import { DEPTH, TOP, drawFloor } from './floors';
 import type { SkyTheme } from './themes';
 
 const SPAN = 260; // arka plan katmanlarının ekran dışına taşma payı
+const JIB_Y = 92; // vinç kirişinin üst kenarı
 
 type Particle = {
   x: number;
@@ -63,6 +64,7 @@ export class Scene {
   reducedMotion = false;
 
   private blockPics = new Map<string, SkPicture>();
+  private span = SPAN; // sahne ekrana göre çok küçükse genişler (ana menü, küçük telefon)
   private layers: { pic: SkPicture; depth: number }[] = [];
   private clouds: SkPicture;
   private stars: { x: number; y: number; r: number; tw: number }[] = [];
@@ -128,7 +130,9 @@ export class Scene {
     const t = this.theme;
     // sabit seed: her açılışta aynı silüet
     const rng = { rng: 2024 };
-    const r = () => nextRandom(rng);
+    let src = rng;
+    const r = () => nextRandom(src);
+    const span = this.span;
 
     const layer = (
       fill: string,
@@ -140,41 +144,51 @@ export class Scene {
       haze: number
     ) =>
       record(
-        VIEW_W + SPAN * 2,
+        VIEW_W + span * 2,
         VIEW_H,
         (c) => {
           const base = GROUND_Y + 2;
           const body = paint(fill);
           const win = paint(t.nearWindow);
-          let x = -SPAN;
-          while (x < VIEW_W + SPAN) {
-            const w = minW + r() * (maxW - minW);
-            const h = minH + r() * (maxH - minH);
-            const top = base - h;
-            c.drawRect(R(x, top, w + 1, h + 40), body);
-            // bazılarında kademe ya da anten
-            const k = r();
-            if (k < 0.25) c.drawRect(R(x + w * 0.25, top - h * 0.12, w * 0.5, h * 0.12 + 1), body);
-            else if (k < 0.4) c.drawRect(R(x + w * 0.5 - 1, top - 18, 2, 18), body);
-            if (windows) {
-              for (let wy = top + 8; wy < base - 8; wy += 9) {
-                for (let wx = x + 5; wx < x + w - 6; wx += 7) {
-                  if (r() < 0.16) {
-                    win.setAlphaf(0.35 + r() * 0.5);
-                    c.drawRect(R(wx, wy, 3, 4), win);
+          const strip = (from: number, to: number) => {
+            let x = from;
+            while (x < to) {
+              const w = minW + r() * (maxW - minW);
+              const h = minH + r() * (maxH - minH);
+              const top = base - h;
+              c.drawRect(R(x, top, w + 1, h + 40), body);
+              // bazılarında kademe ya da anten
+              const k = r();
+              if (k < 0.25) c.drawRect(R(x + w * 0.25, top - h * 0.12, w * 0.5, h * 0.12 + 1), body);
+              else if (k < 0.4) c.drawRect(R(x + w * 0.5 - 1, top - 18, 2, 18), body);
+              if (windows) {
+                for (let wy = top + 8; wy < base - 8; wy += 9) {
+                  for (let wx = x + 5; wx < x + w - 6; wx += 7) {
+                    if (r() < 0.16) {
+                      win.setAlphaf(0.35 + r() * 0.5);
+                      c.drawRect(R(wx, wy, 3, 4), win);
+                    }
                   }
                 }
               }
+              x += w + (r() < 0.3 ? 2 + r() * 10 : 0);
             }
-            x += w + (r() < 0.3 ? 2 + r() * 10 : 0);
+          };
+          strip(-SPAN, VIEW_W + SPAN);
+          if (span > SPAN) {
+            // ek kenarlar ayrı seed'den: ortadaki silüet her ekranda aynı kalır
+            src = { rng: 4096 };
+            strip(-span, -SPAN);
+            strip(VIEW_W + SPAN, VIEW_W + span);
+            src = rng;
           }
           if (haze > 0) {
             const hz = paint();
             hz.setShader(linear(0, base - 220, 0, base, [alpha(t.skyLow[1], 0), alpha(t.skyLow[1], haze)]));
-            c.drawRect(R(-SPAN, base - 220, VIEW_W + SPAN * 2, 222), hz);
+            c.drawRect(R(-span, base - 220, VIEW_W + span * 2, 222), hz);
           }
         },
-        -SPAN,
+        -span,
         0
       );
 
@@ -375,6 +389,7 @@ export class Scene {
 
   // ekran boyutu (px) verilir, sahne bir SkPicture olarak döner.
   // fitHeight: sahnenin sığdırılacağı yükseklik (ana menüde ekranın üst kısmı)
+  // clear: vinç kirişi ekranda bu y'nin üstüne çıkmaz (oyunda üst göstergeler)
   render(
     s: GameState,
     dt: number,
@@ -383,12 +398,18 @@ export class Scene {
     fitHeight = height,
     fitTop = 0,
     guide = false,
-    ghost: GameState | null = null
+    ghost: GameState | null = null,
+    clear = 0
   ): SkPicture {
     this.time += dt;
     this.step(dt, s);
 
-    const k = Math.min(width / VIEW_W, fitHeight / VIEW_H);
+    const k = Math.min(width / VIEW_W, fitHeight / VIEW_H, (fitTop + fitHeight - clear) / (VIEW_H - JIB_Y));
+    const side = (width / k - VIEW_W) / 2;
+    if (side + 40 > this.span) {
+      this.span = Math.ceil(side) + 80;
+      this.buildBackground();
+    }
     const ox = (width - VIEW_W * k) / 2;
     const oy = fitTop + fitHeight - VIEW_H * k;
     const t = this.theme;
@@ -473,13 +494,13 @@ export class Scene {
     const below = (height - fitTop - fitHeight) / k;
     if (gy < VIEW_H + 40 + below) {
       p.setShader(linear(0, gy, 0, gy + 160, [t.ground, mix(t.ground, '#000000', 0.5)]));
-      c.drawRect(R(-SPAN, gy, VIEW_W + SPAN * 2, 400 + below), p);
+      c.drawRect(R(-this.span, gy, VIEW_W + this.span * 2, 400 + below), p);
       p.setShader(null);
       p.setColor(C(t.groundEdge));
       p.setAlphaf(0.8);
-      c.drawRect(R(-SPAN, gy, VIEW_W + SPAN * 2, 2), p);
+      c.drawRect(R(-this.span, gy, VIEW_W + this.span * 2, 2), p);
       p.setAlphaf(0.18);
-      for (let x = -SPAN + 10; x < VIEW_W + SPAN; x += 46) c.drawRect(R(x, gy + 46, 22, 3), p);
+      for (let x = -this.span + 10; x < VIEW_W + this.span; x += 46) c.drawRect(R(x, gy + 46, 22, 3), p);
       p.setAlphaf(1);
 
       // kulenin zemine düşen yumuşak gölgesi
@@ -506,9 +527,9 @@ export class Scene {
     if (s.weather === 'fog') {
       const fog = mix(t.skyLow[1], '#FFFFFF', 0.55);
       p.setShader(linear(0, gy - 360, 0, gy, [alpha(fog, 0), alpha(fog, 0.55)]));
-      c.drawRect(R(-SPAN, gy - 360, VIEW_W + SPAN * 2, 362), p);
+      c.drawRect(R(-this.span, gy - 360, VIEW_W + this.span * 2, 362), p);
       p.setShader(linear(0, 120, 0, 520, [alpha(fog, 0), alpha(fog, 0.28), alpha(fog, 0)]));
-      c.drawRect(R(-SPAN, 120, VIEW_W + SPAN * 2, 400), p);
+      c.drawRect(R(-this.span, 120, VIEW_W + this.span * 2, 400), p);
       p.setShader(null);
     }
 
@@ -516,7 +537,7 @@ export class Scene {
     if (s.weather === 'storm') {
       p.setColor(C('#0A0C1C'));
       p.setAlphaf(0.3);
-      c.drawRect(R(-SPAN, -400, VIEW_W + SPAN * 2, VIEW_H + 800 + below), p);
+      c.drawRect(R(-this.span, -400, VIEW_W + this.span * 2, VIEW_H + 800 + below), p);
       p.setAlphaf(1);
     }
 
@@ -589,7 +610,7 @@ export class Scene {
     const t = this.theme;
     const st = this.stroke;
     const p = this.p;
-    const jibY = 92;
+    const jibY = JIB_Y;
     const jibH = 16;
 
     const crane = this.craneColor ?? t.crane;
@@ -598,10 +619,10 @@ export class Scene {
     // kafes kiriş
     st.setColor(C(crane));
     st.setStrokeWidth(3);
-    c.drawLine(-SPAN, jibY, VIEW_W + SPAN, jibY, st);
-    c.drawLine(-SPAN, jibY + jibH, VIEW_W + SPAN, jibY + jibH, st);
+    c.drawLine(-this.span, jibY, VIEW_W + this.span, jibY, st);
+    c.drawLine(-this.span, jibY + jibH, VIEW_W + this.span, jibY + jibH, st);
     st.setStrokeWidth(1.6);
-    for (let x = -SPAN; x < VIEW_W + SPAN; x += 16) {
+    for (let x = -this.span; x < VIEW_W + this.span; x += 16) {
       c.drawLine(x, jibY + jibH, x + 8, jibY, st);
       c.drawLine(x + 8, jibY, x + 16, jibY + jibH, st);
     }
@@ -678,7 +699,7 @@ export class Scene {
       let n = Math.floor(240 * lots * dt + this.rand());
       while (n-- > 0) {
         this.streaks.push({
-          x: -SPAN + this.rand() * (VIEW_W + SPAN * 2),
+          x: -this.span + this.rand() * (VIEW_W + this.span * 2),
           y: -60 - this.rand() * 80,
           vx: wind * 6,
           vy: 900 + this.rand() * 300,
@@ -708,7 +729,7 @@ export class Scene {
       const dir = Math.sign(wind) || 1;
       while (n-- > 0) {
         this.streaks.push({
-          x: dir > 0 ? -SPAN : VIEW_W + SPAN,
+          x: dir > 0 ? -this.span : VIEW_W + this.span,
           y: 60 + this.rand() * (VIEW_H - 160),
           vx: dir * (520 + this.rand() * 380),
           vy: 0,
@@ -774,7 +795,7 @@ export class Scene {
       st.setAlphaf(0.4);
       st.setStrokeWidth(1.2);
       st.setPathEffect(this.dash);
-      c.drawLine(-SPAN, top, VIEW_W + SPAN, top, st);
+      c.drawLine(-this.span, top, VIEW_W + this.span, top, st);
       st.setPathEffect(null);
       st.setAlphaf(1);
     }
