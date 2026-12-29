@@ -12,6 +12,7 @@ import { todayKey } from '@/state/daily';
 import type { RunEntry } from '@/state/schema';
 import { useLook, useProgress } from '@/state/store';
 import { Button, IconButton, T } from '@/ui/components';
+import { leave } from '@/ui/nav';
 import { color, font, radius, space } from '@/ui/tokens';
 
 const HERO_H = 180;
@@ -83,7 +84,7 @@ export default function Records() {
             {fmt(best)}
           </T>
           <View style={styles.heroMeta}>
-            <Meta icon="business" text={`${fmt(p.bestFloors)} ${t('floors').toLowerCase()}`} />
+            <Meta icon="business" text={t.floors(p.bestFloors)} />
             <Meta icon="flash" text={`${fmt(p.totalPerfects)} ${t('perfects').toLowerCase()}`} />
           </View>
         </View>
@@ -135,7 +136,7 @@ export default function Records() {
     <View style={[styles.root, { paddingTop: insets.top }]}>
       <View style={styles.top}>
         <T v="title">{t('records')}</T>
-        <IconButton icon="close" label={t('back')} size={38} onPress={() => router.back()} />
+        <IconButton icon="close" label={t('back')} size={38} onPress={leave} />
       </View>
 
       <FlatList

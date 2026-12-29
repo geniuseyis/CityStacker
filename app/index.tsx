@@ -110,7 +110,7 @@ export default function Home() {
             active={mode === 'endless'}
             icon={<Ionicons name="infinite" size={18} color={mode === 'endless' ? color.accentInk : color.text} />}
             title={t('endless')}
-            sub={`${t(settings.difficulty)} · ${progress.bestFloors} ${t('floors').toLowerCase()}`}
+            sub={`${t(settings.difficulty)} · ${t.floors(progress.bestFloors)}`}
             onPress={() => setMode('endless')}
             accent={theme.accent}
           />
@@ -134,7 +134,7 @@ export default function Home() {
               <MaterialCommunityIcons name="ghost" size={18} color={mode === 'ghost' ? color.accentInk : color.text} />
             }
             title={t('ghost')}
-            sub={ghost ? `${ghost.floors} ${t('floors').toLowerCase()}` : t('ghostLocked')}
+            sub={ghost ? t.floors(ghost.floors) : t('ghostLocked')}
             onPress={() => setMode('ghost')}
             accent={theme.accent}
             dim={!ghost}

@@ -1,6 +1,5 @@
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
-import { router } from 'expo-router';
 import { useState, type ComponentProps } from 'react';
 import { Alert, ScrollView, StyleSheet, View } from 'react-native';
 import Animated, { FadeInDown, ZoomIn } from 'react-native-reanimated';
@@ -25,6 +24,7 @@ import {
   useProgress,
 } from '@/state/store';
 import { Button, Coin, IconButton, Press, T } from '@/ui/components';
+import { leave } from '@/ui/nav';
 import { color, font, radius, space } from '@/ui/tokens';
 
 type MciName = ComponentProps<typeof MaterialCommunityIcons>['name'];
@@ -76,7 +76,7 @@ export default function Daily() {
     <View style={[styles.root, { paddingTop: insets.top }]}>
       <View style={styles.header}>
         <T v="title">{t('dailyTitle')}</T>
-        <IconButton icon="close" label={t('back')} size={38} onPress={() => router.back()} />
+        <IconButton icon="close" label={t('back')} size={38} onPress={leave} />
       </View>
 
       <ScrollView

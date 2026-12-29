@@ -14,6 +14,7 @@ import { tapFeedback } from '@/services/feedback';
 import { restorePurchases, storeAvailable } from '@/services/purchases';
 import { resetProgress, updateSettings, useIsPro, useLook, useProgress, useSettings } from '@/state/store';
 import { Button, IconButton, Press, Segmented, T, Toggle } from '@/ui/components';
+import { leave } from '@/ui/nav';
 import { color, font, radius, space } from '@/ui/tokens';
 
 type IconName = ComponentProps<typeof Ionicons>['name'];
@@ -33,12 +34,12 @@ export default function SettingsScreen() {
 
   const saveAndExit = () => {
     tapFeedback();
-    router.back();
+    leave();
   };
 
   const close = () => {
     if (JSON.stringify(s) === JSON.stringify(initial.current)) {
-      router.back();
+      leave();
       return;
     }
     Alert.alert(t('unsavedTitle'), t('unsavedBody'), [
@@ -48,10 +49,10 @@ export default function SettingsScreen() {
         style: 'destructive',
         onPress: () => {
           updateSettings(initial.current);
-          router.back();
+          leave();
         },
       },
-      { text: t('save'), onPress: () => router.back() },
+      { text: t('save'), onPress: () => leave() },
     ]);
   };
 
@@ -82,7 +83,7 @@ export default function SettingsScreen() {
       </View>
 
       <ScrollView
-        contentContainerStyle={{ paddingBottom: insets.bottom + space.xxl, gap: space.xl }}
+        contentContainerStyle={{ paddingTop: space.sm, paddingBottom: insets.bottom + space.xxl, gap: space.xl }}
         showsVerticalScrollIndicator={false}
       >
         {(selling || pro) && (

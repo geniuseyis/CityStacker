@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
-import { Redirect, router } from 'expo-router';
+import { Redirect } from 'expo-router';
 import { useState, type ComponentProps } from 'react';
 import { ActivityIndicator, Alert, Linking, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import Animated, { FadeInDown, FadeInUp } from 'react-native-reanimated';
@@ -13,6 +13,7 @@ import { PRO_PRODUCTS, buyPro, priceOf, restorePurchases, storeAvailable, type P
 import { PRO_GIFT } from '@/state/store';
 import { useIsPro, useProgress } from '@/state/store';
 import { IconButton, Press, T } from '@/ui/components';
+import { leave } from '@/ui/nav';
 import { color, font, radius, space } from '@/ui/tokens';
 
 type IconName = ComponentProps<typeof Ionicons>['name'];
@@ -61,7 +62,7 @@ function ProScreen() {
   return (
     <View style={styles.root}>
       <View style={[styles.close, { top: insets.top + space.sm }]}>
-        <IconButton icon="close" label={t('back')} size={38} onPress={() => router.back()} />
+        <IconButton icon="close" label={t('back')} size={38} onPress={leave} />
       </View>
 
       <ScrollView

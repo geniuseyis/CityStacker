@@ -32,6 +32,7 @@ import {
   useProgress,
 } from '@/state/store';
 import { Coin, IconButton, Press, Segmented, T } from '@/ui/components';
+import { leave } from '@/ui/nav';
 import { color, font, radius, space } from '@/ui/tokens';
 
 type Tab = 'tokens' | 'style';
@@ -118,7 +119,7 @@ export default function Shop() {
             </T>
           </Press>
         </View>
-        <IconButton icon="close" label={t('back')} size={38} onPress={() => router.back()} />
+        <IconButton icon="close" label={t('back')} size={38} onPress={leave} />
       </View>
 
       {selling && (
