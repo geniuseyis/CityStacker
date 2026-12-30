@@ -19,7 +19,7 @@ import Animated, {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { scheduleOnRN } from 'react-native-worklets';
 import { useT } from '@/i18n';
-import { tapFeedback } from '@/services/feedback';
+import { notchFeedback, tapFeedback } from '@/services/feedback';
 import { hasClaimable, useProgress } from '@/state/store';
 import { Press, T } from './components';
 import { color, font } from './tokens';
@@ -29,8 +29,9 @@ type IconName = ComponentProps<typeof Ionicons>['name'];
 type Item = { label: string; icon: IconName | 'house'; active: IconName; dot?: boolean };
 
 // Yüzen cam bar. Seçim kapsülü sekmeler arasında yayla kayar, hızlandıkça uzar,
-// barın ucunda sıkışır. Parmakla sürüklenince büyüyüp merceğe döner ve en yakın
-// sekmeye oturur. İkonlar, kapsülün örttüğü yerde beyaza boyanır.
+// barın ucunda sıkışır. Parmakla sürüklenince büyüyüp merceğe döner, parmağı
+// geriden ağır ağır izler, her sekmede bir çentiğe oturur gibi tutunup titreşir.
+// İkonlar, kapsülün örttüğü yerde beyaza boyanır.
 const BAR = 62;
 const ACTION = 60;
 const GAP = 14;
@@ -38,7 +39,9 @@ const SIDE = 16;
 const PAD = 8; // ilk sekmeden önceki boşluk
 const INSET = 3.5; // kapsül ile bar kenarı arası
 const OUTSET = 6; // kapsülün sekmeden genişliği
-const SPRING = { mass: 1, stiffness: 400, damping: 28 };
+const SPRING = { mass: 1, stiffness: 210, damping: 26 };
+const FOLLOW = { mass: 1, stiffness: 190, damping: 28 }; // sürüklerken parmağın ardından
+const GRIP = 1.7; // sekmenin kapsülü tutma gücü, 1 hiç tutmaz
 const STRETCH = 0.02; // hız başına uzama
 const MAX_STRETCH = 15;
 const LENS_SCALE = 1.32;
@@ -46,6 +49,14 @@ const LENS_MS = 150;
 const FILL = ['#0058B8', '#0A76EA'] as const;
 
 const barBottom = (inset: number) => Math.max(inset, 16);
+
+// Parmağın yerini sekmelere doğru büker: ortada yavaşlar, iki sekme arasında hızlanır.
+function notch(x: number) {
+  'worklet';
+  const n = Math.round(x);
+  const off = x - n;
+  return n + Math.sign(off) * 0.5 * Math.pow(Math.abs(off) * 2, GRIP);
+}
 
 // kaydırılan içeriğin barın altında kalmaması için bırakılacak boşluk
 export function useBarSpace() {
@@ -75,15 +86,28 @@ export function GlassTabBar({ state, navigateToTab }: BottomTabBarProps) {
   const seen = useSharedValue(0);
   const lens = useSharedValue(0); // 0 dolu kapsül, 1 mercek
   const dragging = useSharedValue(false);
-  const near = useSharedValue(index);
+  const finger = useSharedValue(index);
+  const near = useSharedValue(index); // kapsülün üstünde durduğu sekme
+  const felt = useSharedValue(false); // sekme geçişleri titreşsin mi, yalnızca sürüklemede
 
   const goTo = (i: number) => {
     'worklet';
-    pos.value = calm
-      ? i
-      : withSpring(i, SPRING, () => {
-          speed.value = 0;
-        });
+    if (calm) {
+      pos.value = i;
+      felt.value = false;
+      return;
+    }
+    pos.value = withSpring(i, SPRING, (done) => {
+      speed.value = 0;
+      if (done) felt.value = false;
+    });
+  };
+
+  const drag = (x: number) => {
+    'worklet';
+    finger.value = Math.min(last, Math.max(0, (x - PAD) / tab - 0.5));
+    const to = notch(finger.value);
+    pos.value = calm ? to : withSpring(to, FOLLOW);
   };
 
   useEffect(() => {
@@ -97,6 +121,11 @@ export function GlassTabBar({ state, navigateToTab }: BottomTabBarProps) {
       const dt = Math.max(1, at - seen.value);
       speed.value = before === null || dragging.value ? 0 : (Math.abs(now - before) * 1000) / dt;
       seen.value = at;
+      // yarıyı biraz geçince değişir ki sınırda duran parmak art arda titretmesin
+      if (felt.value && Math.abs(now - near.value) > 0.55) {
+        near.value = Math.round(now);
+        scheduleOnRN(notchFeedback);
+      }
     }
   );
 
@@ -110,24 +139,20 @@ export function GlassTabBar({ state, navigateToTab }: BottomTabBarProps) {
       'worklet';
       dragging.value = true;
       near.value = Math.round(pos.value);
+      felt.value = true;
       lens.value = withTiming(1, { duration: calm ? 0 : LENS_MS });
-      pos.value = Math.min(last, Math.max(0, (e.x - PAD) / tab - 0.5));
+      drag(e.x);
     },
     onUpdate: (e) => {
       'worklet';
-      pos.value = Math.min(last, Math.max(0, (e.x - PAD) / tab - 0.5));
-      const n = Math.round(pos.value);
-      if (n !== near.value) {
-        near.value = n;
-        scheduleOnRN(tapFeedback);
-      }
+      drag(e.x);
     },
     onFinalize: () => {
       'worklet';
       if (!dragging.value) return;
       dragging.value = false;
       lens.value = withTiming(0, { duration: calm ? 0 : LENS_MS });
-      const n = Math.round(pos.value);
+      const n = Math.round(finger.value);
       goTo(n);
       scheduleOnRN(open, n);
     },

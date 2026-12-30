@@ -10,6 +10,11 @@ export function tapFeedback() {
   if (getSettings().haptics) swallow(Haptics.selectionAsync());
 }
 
+// alttaki barda sürüklenen kapsül yeni bir sekmeye oturdu
+export function notchFeedback() {
+  if (getSettings().haptics) swallow(Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium));
+}
+
 // vinç katı bıraktı
 export function dropFeedback() {
   playSfx('drop');
