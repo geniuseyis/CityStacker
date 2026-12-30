@@ -1,22 +1,20 @@
-import { Canvas, PaintStyle, Picture, Skia, type SkCanvas } from '@shopify/react-native-skia';
+import { Canvas, Picture, type SkCanvas } from '@shopify/react-native-skia';
 import { memo, useMemo } from 'react';
 import { BLOCK, nextRandom } from '@/engine';
 import { alpha } from './color';
 import { R, linear, paint, radial, record } from './draw';
-import { drawFloor } from './floors';
+import { LITS, drawFloor } from './floors';
 import type { SkyTheme } from './themes';
 
-// Ayarlar, mağaza ve rekorlar için küçük sahne: tema gökyüzü + silüet + kule.
-// Katlar oyundakiyle aynı fonksiyonla çizilir, kat stili de yansır.
+// Ayarlar, rekorlar ve Pro için küçük sahne: gökyüzü, şehir ve kule.
 
 type Props = {
   theme: SkyTheme;
   width: number;
   height: number;
-  floors?: number;
+  floors?: number; // 0: yalnızca gökyüzü ve şehir
   towerAt?: number;
   skin?: string;
-  crane?: string | null; // vinç rengi verilirse tepede kiriş ve kanca çizilir
 };
 
 function skyline(
@@ -53,15 +51,20 @@ function skyline(
   }
 }
 
+type Backdrop = {
+  ground?: number;
+  sunAt?: number;
+  windows?: boolean; // yakın silüette ışıklı pencereler
+  near?: boolean; // false: yakın silüet çizilmez
+};
+
 // gökyüzü, güneş, iki sıra silüet ve zemin; kule çizilmez
 export function drawBackdrop(
   c: SkCanvas,
   theme: SkyTheme,
   width: number,
   height: number,
-  ground = height * 0.88,
-  sunAt = 0.74,
-  windows = false
+  { ground = height * 0.88, sunAt = 0.74, windows = false, near = true }: Backdrop = {}
 ) {
   const sky = paint();
   sky.setShader(linear(0, 0, 0, ground, theme.skyLow));
@@ -75,58 +78,34 @@ export function drawBackdrop(
     c.drawCircle(sx, sy, Math.min(width, height) * 0.07, paint(theme.sun));
   }
   skyline(c, width, ground, 21, height * 0.18, height * 0.45, alpha(theme.far, 0.7));
-  skyline(c, width, ground, 7, height * 0.08, height * 0.26, theme.near, windows ? theme.nearWindow : undefined);
+  if (near) {
+    skyline(c, width, ground, 7, height * 0.08, height * 0.26, theme.near, windows ? theme.nearWindow : undefined);
+  }
   c.drawRect(R(0, ground, width, height - ground), paint(theme.ground));
   c.drawRect(R(0, ground, width, 1.5), paint(theme.groundEdge, 0.8));
 }
 
-export function drawPreview(
-  c: SkCanvas,
-  { theme, width, height, floors = 3, towerAt = 0.5, skin = 'classic', crane = null }: Props
-) {
+function drawPreview(c: SkCanvas, { theme, width, height, floors = 3, towerAt = 0.5, skin = 'classic' }: Props) {
   const ground = height * 0.88;
-  drawBackdrop(c, theme, width, height, ground);
+  drawBackdrop(c, theme, width, height, { ground, windows: floors === 0 });
 
   const s = Math.min(Math.min(width, height) * 0.26, (ground - height * 0.12) / (floors + 0.4));
   const k = s / BLOCK;
   const tx = width * towerAt - s / 2 - s * 0.06;
-  const lits = [0b101101, 0b011110, 0b110011, 0b100111, 0b011011];
   for (let i = 0; i < floors; i++) {
     c.save();
     c.translate(tx, ground - (i + 1) * s);
     c.scale(k, k);
-    drawFloor(c, theme, skin, i, lits[i % lits.length], i === 0 && floors > 2);
+    drawFloor(c, theme, skin, i, LITS[i % LITS.length], i === 0 && floors > 2);
     c.restore();
-  }
-
-  if (crane) {
-    // üstte kiriş ve kanca: vinç rengini göstermek için
-    const cx = width * towerAt;
-    const top = ground - floors * s - s * 0.9;
-    const st = paint(crane);
-    st.setStyle(PaintStyle.Stroke);
-    st.setStrokeWidth(Math.max(1, s * 0.05));
-    const y0 = s * 0.35;
-    const y1 = s * 0.6;
-    c.drawLine(0, y0, width, y0, st);
-    c.drawLine(0, y1, width, y1, st);
-    for (let x = 0; x < width; x += s * 0.5) {
-      c.drawLine(x, y1, x + s * 0.25, y0, st);
-      c.drawLine(x + s * 0.25, y0, x + s * 0.5, y1, st);
-    }
-    const cable = paint(theme.cable);
-    cable.setStyle(PaintStyle.Stroke);
-    cable.setStrokeWidth(1.2);
-    c.drawLine(cx, y1, cx, top, cable);
-    c.drawRRect(Skia.RRectXY(R(cx - s * 0.12, top - s * 0.1, s * 0.24, s * 0.18), 3, 3), paint(crane));
   }
 }
 
 export const ThemePreview = memo(function ThemePreview(props: Props) {
-  const { width, height, theme, floors, towerAt, skin, crane } = props;
+  const { width, height, theme, floors, towerAt, skin } = props;
   const pic = useMemo(
-    () => record(width, height, (c) => drawPreview(c, { theme, width, height, floors, towerAt, skin, crane })),
-    [theme, width, height, floors, towerAt, skin, crane]
+    () => record(width, height, (c) => drawPreview(c, { theme, width, height, floors, towerAt, skin })),
+    [theme, width, height, floors, towerAt, skin]
   );
   return (
     <Canvas style={{ width, height }} pointerEvents="none">

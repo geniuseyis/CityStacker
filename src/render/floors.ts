@@ -12,6 +12,9 @@ const B = BLOCK;
 
 type Pal = BlockPalette;
 
+// küçük resimlerde kattan kata değişen ışıklı pencereler
+export const LITS = [0b101101, 0b011110, 0b110011, 0b100111];
+
 // stil başına dört renk varyasyonu (kat sırasıyla döner)
 const PALETTES: Record<string, Pal[]> = {
   glass: [
