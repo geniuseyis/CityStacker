@@ -83,7 +83,7 @@ export default function Shop() {
       ('starter' in sk.unlock && shop.starter)
   );
 
-  // Son dokunulan ürün. Sahip olunan hemen giyilir, olunmayan yalnızca sahnede denenir.
+  // Son dokunulan ürün. Dokunmak yalnızca sahnede gösterir, giymek için Kullan'a basılır.
   const [pickedId, setPickedId] = useState<string | null>(null);
   const [placedId, setPlacedId] = useState<string | null>(null); // az önce alınan
   const item: Item = [...skins, ...CRANES].find((x) => x.id === pickedId) ?? skinByKey(look.skin);
@@ -98,7 +98,6 @@ export default function Shop() {
   const pick = (x: Item) => {
     setPickedId(x.id);
     setPlacedId(null);
-    if (owns(p, x)) wear(x);
   };
 
   // Alınan parça giyilir ve vinç onu yere bırakır; ödül sesi kat yere değince gelir.
