@@ -228,7 +228,9 @@ export default function Shop() {
             style={styles.pack}
           >
             <CoinStack count={Math.min(4, 1 + i)} />
-            <T style={styles.amount}>{pack.tokens}</T>
+            <T v="number" style={styles.amount}>
+              {pack.tokens}
+            </T>
             <T v="caption" faint>
               {pack.saving >= 5 ? t('savePct', { n: pack.saving }) : t('tokens')}
             </T>
@@ -600,7 +602,7 @@ const styles = StyleSheet.create({
     backgroundColor: color.surface,
     gap: 2,
   },
-  amount: { fontWeight: font.black, fontSize: 28, color: color.text, fontVariant: ['tabular-nums'] },
+  amount: { fontWeight: font.black, fontSize: 28 },
   packPrice: {
     marginTop: space.md,
     alignSelf: 'stretch',
