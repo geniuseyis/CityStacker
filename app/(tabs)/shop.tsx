@@ -213,10 +213,10 @@ export default function Shop() {
     <View key="packs" style={styles.packs} onLayout={(e) => (packsY.current = e.nativeEvent.layout.y)}>
       <View style={{ paddingHorizontal: space.lg, gap: space.xs }}>
         <T v="heading" accessibilityRole="header">
-          {t('shopTitle')}
+          {t('getTokens')}
         </T>
         <T v="caption" muted style={{ lineHeight: 18 }}>
-          {t('shopHint')}
+          {t('tokenUse')}
         </T>
       </View>
       <View style={styles.grid}>
@@ -230,7 +230,7 @@ export default function Shop() {
             <CoinStack count={Math.min(4, 1 + i)} />
             <T style={styles.amount}>{pack.tokens}</T>
             <T v="caption" faint>
-              {pack.bonus ? t('bonusPct', { n: pack.bonus }) : t('tokens')}
+              {pack.saving >= 5 ? t('savePct', { n: pack.saving }) : t('tokens')}
             </T>
             <View style={styles.packPrice}>
               {busy === pack.id ? (
@@ -317,7 +317,13 @@ export default function Shop() {
                   <T v="caption" numberOfLines={1} style={{ fontWeight: font.semibold }}>
                     {skinName(sk)}
                   </T>
-                  {!mine && <Cost item={sk} tokens={p.tokens} />}
+                  {mine ? (
+                    <T v="caption" muted numberOfLines={1}>
+                      {t(look.skin === sk.key ? 'inUse' : 'owned')}
+                    </T>
+                  ) : (
+                    <Cost item={sk} tokens={p.tokens} />
+                  )}
                 </Option>
               );
             })}
@@ -440,7 +446,7 @@ export default function Shop() {
         {(!modal || shop.open) && (
           <View style={{ gap: space.sm }}>
             <View style={styles.card}>
-              {!modal && (
+              {!modal && !packs && (
                 <LinkRow
                   art={
                     <View style={{ flexDirection: 'row' }}>
@@ -459,7 +465,7 @@ export default function Shop() {
               {shop.open && <LinkRow label={t('restore')} action onPress={restore} last />}
             </View>
             <T v="caption" muted style={styles.note}>
-              {[t('tokenUse'), t('tokenNote'), shop.open && t('buyNote')].filter(Boolean).join(' ')}
+              {[!packs && t('tokenUse'), t('tokenNote'), shop.open && t('buyNote')].filter(Boolean).join(' ')}
             </T>
           </View>
         )}
@@ -497,9 +503,12 @@ function Cost({ item: { unlock: u }, tokens }: { item: Item; tokens: number }) {
     );
   }
   return (
-    <T v="caption" muted numberOfLines={1}>
-      {t('starterOnly')}
-    </T>
+    <View style={styles.cost}>
+      <Ionicons name="gift" size={12} color={color.goldIcon} />
+      <T v="caption" numberOfLines={1} style={{ fontWeight: font.semibold, color: color.goldText }}>
+        {t('starterOnly')}
+      </T>
+    </View>
   );
 }
 
