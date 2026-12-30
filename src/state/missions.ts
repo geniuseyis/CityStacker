@@ -71,3 +71,11 @@ export function advance(m: Mission, progress: number, r: RunStats): number {
       return progress + (r.ghostBeaten ? 1 : 0);
   }
 }
+
+// göreve dokununca açılacak oyun türü: orada oynanan koşu göreve sayılır
+export function modeFor(kind: MissionKind, today: Weather, hasGhost: boolean): 'endless' | 'daily' | 'ghost' {
+  if (kind === 'dailyPlay') return 'daily';
+  if (kind === 'weatherFloors' && (today === 'windy' || today === 'storm')) return 'daily';
+  if (kind === 'ghostBeat' && hasGhost) return 'ghost';
+  return 'endless';
+}

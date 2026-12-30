@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { advance, missionsFor, type Mission, type RunStats } from '../missions';
+import { advance, missionsFor, modeFor, type Mission, type RunStats } from '../missions';
 
 const run = (over: Partial<RunStats> = {}): RunStats => ({
   floors: 0,
@@ -84,5 +84,28 @@ describe('gorevler', () => {
   it('hayalet gorevi yalnizca gecince artar', () => {
     expect(advance(m('ghostBeat'), 0, run())).toBe(0);
     expect(advance(m('ghostBeat'), 0, run({ ghostBeaten: true }))).toBe(1);
+  });
+});
+
+describe('gorevden oyuna', () => {
+  it('gunun kulesi gorevi gunun kulesini acar', () => {
+    expect(modeFor('dailyPlay', 'clear', false)).toBe('daily');
+  });
+
+  it('hava gorevi, bugunun havasi uygunsa gunun kulesini acar', () => {
+    expect(modeFor('weatherFloors', 'windy', false)).toBe('daily');
+    expect(modeFor('weatherFloors', 'storm', false)).toBe('daily');
+    expect(modeFor('weatherFloors', 'clear', false)).toBe('endless');
+    expect(modeFor('weatherFloors', 'fog', false)).toBe('endless');
+  });
+
+  it('hayalet gorevi hayalet yoksa sonsuza goturur', () => {
+    expect(modeFor('ghostBeat', 'clear', true)).toBe('ghost');
+    expect(modeFor('ghostBeat', 'clear', false)).toBe('endless');
+  });
+
+  it('digerleri sonsuzda oynanir', () => {
+    for (const k of ['perfectStreak', 'floorsRun', 'perfects', 'games', 'scoreRun'] as const)
+      expect(modeFor(k, 'storm', true)).toBe('endless');
   });
 });

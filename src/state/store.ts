@@ -96,6 +96,13 @@ export function spendTokens(n: number): boolean {
   return true;
 }
 
+// Bugün daha toplanabilecek jeton: günlük ödül, bitmemişler dahil görevler ve Pro hediyesi.
+export function earnToday(p: Progress, now = Date.now()): number {
+  const st = dailyStatus(p, now);
+  const missions = missionView(p, todayKey(new Date(now))).reduce((n, m) => n + (m.claimed ? 0 : m.reward), 0);
+  return (st.claimable ? st.reward : 0) + missions + (proGiftReady(p, now) ? PRO_GIFT : 0);
+}
+
 /* --------------------------- satın alma --------------------------- */
 
 // Parası ödenmiş bir işlemi teslim eder. Jeton ile işlem numarası tek yazımda kaydedilir;
