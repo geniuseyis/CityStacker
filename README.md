@@ -79,10 +79,12 @@ iPhone için bir kule oyunu.
 | **Modlar** | Sonsuz (kolay / normal / zor) · Günün Kulesi (herkes için aynı seed ve hava) · Hayalet (rekor koşusuyla yarış) |
 | **Hava** | Açık · Rüzgârlı ×1,2 · Fırtına ×1,5 (esinti, yağmur, şimşek) · Sisli ×1,15 |
 | **Haklar** | 3 kalple başlanır; bitince jetonla devam (1, 2, 3… jeton, oyun başına en fazla 5) · yanlışlıkla basmaya karşı korumalı |
-| **Günlük** | 7 günlük giriş serisi (2 → 12 jeton) · her gün 3 görev |
-| **Mağaza** | 7 kat stili · 5 vinç rengi, almadan önce kulende denenir · başlangıç paketi · jeton paketleri · fiyatlar App Store'dan yerel para biriminde |
+| **Ana menü** | Seçilen oyun türü sahnede canlı görünür: günün gerçek havası, rekor kulenin saydam hayaleti · sahneye dokununca vinç katı bırakır |
+| **Günlük** | 7 günlük sokak: her gün bir kat daha yüksek bir bina, 2 → 12 jeton · her gün 3 görev, dokununca uygun oyun açılır |
+| **Mağaza** | 7 kat stili · 5 vinç rengi, almadan önce kulende denenir, alınca vinç katı yere bırakır · başlangıç paketi · fiyatlar App Store'dan yerel para biriminde |
 | **CityStacker Pro** | Aylık, yıllık ya da ömür boyu · her oyunda 1 ücretsiz hak · her hafta 10 jeton · tüm gökyüzleri ve altın kat stili |
 | **Paylaşım** | Oyun sonunda 1080 × 1920 kule kartı, cihazda çizilir |
+| **Ayarlar** | Zorluk, nişan yardımı ve gökyüzü, oyunun kendi sabitleriyle sallanan küçük bir vinçte anında görünür |
 | **Görünüm** | 4 gökyüzü teması (kat rekoruyla açılır) · yükseldikçe değişen gökyüzü · parallax şehir · parçacıklar · yıkılma animasyonu |
 | **Erişilebilirlik** | Hareketi azalt · ekran okuyucu etiketleri · Dynamic Type · Türkçe ve İngilizce |
 
