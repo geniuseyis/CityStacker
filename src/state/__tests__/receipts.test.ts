@@ -51,7 +51,7 @@ describe('makbuzdan Pro', () => {
   });
 
   it('taninmayan urunde jeton yok', () => {
-    expect(tokensIn('citystacker.tokens.40')).toBe(40);
+    expect(tokensIn('citystacker.tokens.200')).toBe(200);
     expect(tokensIn('citystacker.tokens.9999')).toBe(0);
     expect(tokensIn('toString')).toBe(0);
   });
@@ -68,34 +68,34 @@ describe('teslimat', () => {
   it('ayni islem iki kez gelirse jeton bir kez eklenir', async () => {
     const s = await open();
     const before = s.getProgress().tokens;
-    expect(s.deliver(rc('citystacker.tokens.15', { id: '77' }))).toBe(true);
-    expect(s.deliver(rc('citystacker.tokens.15', { id: '77' }))).toBe(true);
-    expect(s.getProgress().tokens).toBe(before + 15);
+    expect(s.deliver(rc('citystacker.tokens.50', { id: '77' }))).toBe(true);
+    expect(s.deliver(rc('citystacker.tokens.50', { id: '77' }))).toBe(true);
+    expect(s.getProgress().tokens).toBe(before + 50);
   });
 
   it('uygulama yeniden acilsa da islem hatirlanir', async () => {
     const a = await open();
-    a.deliver(rc('citystacker.tokens.15', { id: '77' }));
+    a.deliver(rc('citystacker.tokens.50', { id: '77' }));
     const after = a.getProgress().tokens;
     vi.resetModules();
     const b = await open();
-    b.deliver(rc('citystacker.tokens.15', { id: '77' }));
+    b.deliver(rc('citystacker.tokens.50', { id: '77' }));
     expect(b.getProgress().tokens).toBe(after);
   });
 
   it('istatistik sifirlama teslim edilen islemi unutturmaz', async () => {
     const s = await open();
-    s.deliver(rc('citystacker.tokens.15', { id: '77' }));
+    s.deliver(rc('citystacker.tokens.50', { id: '77' }));
     s.resetProgress();
     const t = s.getProgress().tokens;
-    s.deliver(rc('citystacker.tokens.15', { id: '77' }));
+    s.deliver(rc('citystacker.tokens.50', { id: '77' }));
     expect(s.getProgress().tokens).toBe(t);
   });
 
   it('kayit diske yazilamazsa islem teslim edilmis sayilmaz', async () => {
     const s = await open();
     disk.ok = false;
-    expect(s.deliver(rc('citystacker.tokens.15', { id: '77' }))).toBe(false);
+    expect(s.deliver(rc('citystacker.tokens.50', { id: '77' }))).toBe(false);
   });
 
   it('iade edilmis islem jeton vermez', async () => {

@@ -38,7 +38,7 @@ vi.mock('../nativeStore', () => ({
   },
 }));
 
-const tokens15: Receipt = { id: '15', productId: 'citystacker.tokens.15', revoked: false };
+const tokens50: Receipt = { id: '15', productId: 'citystacker.tokens.50', revoked: false };
 const lifetime: Receipt = { id: '9', productId: 'citystacker.pro.lifetime', revoked: false };
 
 async function open() {
@@ -56,10 +56,10 @@ describe('satin alma', () => {
   it('onaylanan alim teslim edilir ve kapatilir', async () => {
     const a = await open();
     const before = a.getProgress().tokens;
-    apple.open = [tokens15];
-    apple.reply = { status: 'ok', transaction: tokens15 };
-    expect(await a.buy(tokens15.productId)).toEqual({ ok: true });
-    expect(a.getProgress().tokens).toBe(before + 15);
+    apple.open = [tokens50];
+    apple.reply = { status: 'ok', transaction: tokens50 };
+    expect(await a.buy(tokens50.productId)).toEqual({ ok: true });
+    expect(a.getProgress().tokens).toBe(before + 50);
     expect(apple.finished).toContain('15');
   });
 
@@ -67,22 +67,22 @@ describe('satin alma', () => {
     const a = await open();
     a.startStore();
     const before = a.getProgress().tokens;
-    apple.open = [tokens15];
-    apple.reply = { status: 'ok', transaction: tokens15 };
-    const p = a.buy(tokens15.productId);
+    apple.open = [tokens50];
+    apple.reply = { status: 'ok', transaction: tokens50 };
+    const p = a.buy(tokens50.productId);
     apple.change();
     apple.change();
     await p;
     await new Promise((r) => setTimeout(r, 10));
-    expect(a.getProgress().tokens).toBe(before + 15);
+    expect(a.getProgress().tokens).toBe(before + 50);
   });
 
   it('kayit yazilamazsa odeme acik kalir, sonra yeniden denenir', async () => {
     const a = await open();
     disk.ok = false;
-    apple.open = [tokens15];
-    apple.reply = { status: 'ok', transaction: tokens15 };
-    await a.buy(tokens15.productId);
+    apple.open = [tokens50];
+    apple.reply = { status: 'ok', transaction: tokens50 };
+    await a.buy(tokens50.productId);
     expect(apple.finished).toEqual([]);
   });
 
@@ -90,7 +90,7 @@ describe('satin alma', () => {
     const a = await open();
     const before = a.getProgress();
     apple.reply = { status };
-    expect(await a.buy(tokens15.productId)).toEqual({ ok: false, reason: status });
+    expect(await a.buy(tokens50.productId)).toEqual({ ok: false, reason: status });
     expect(a.getProgress()).toBe(before);
   });
 
@@ -104,13 +104,13 @@ describe('satin alma', () => {
   });
 
   it('acilista yarim kalmis odeme tamamlanir ve Pro geri gelir', async () => {
-    apple.open = [tokens15];
+    apple.open = [tokens50];
     apple.owned = [lifetime];
     const a = await open();
     const before = a.getProgress().tokens;
     a.startStore();
     await vi.waitFor(() => expect(a.isPro()).toBe(true));
-    expect(a.getProgress().tokens).toBe(before + 15);
+    expect(a.getProgress().tokens).toBe(before + 50);
   });
 
   it('iade edilen Pro bir sonraki kontrolde kapanir', async () => {
@@ -129,5 +129,28 @@ describe('satin alma', () => {
     apple.owned = [lifetime];
     expect(await a.restorePurchases()).toEqual({ ok: true, restored: true });
     expect(a.isPro()).toBe(true);
+  });
+});
+
+describe('jeton paketleri', () => {
+  const at = (id: string, amount: number) => ({ [id]: { id, amount, price: String(amount) } });
+
+  it('tasarruf magazadan gelen gercek fiyattan hesaplanir', async () => {
+    const { packsIn } = await open();
+    const list = packsIn({ ...at('citystacker.tokens.10', 20), ...at('citystacker.tokens.50', 70) });
+    expect(list.map((x) => [x.tokens, x.saving])).toEqual([
+      [10, 0],
+      [50, 30],
+    ]);
+  });
+
+  it('acilmamis paket gorunmez, pahaliya gelen pakete tasarruf yazilmaz', async () => {
+    const { packsIn } = await open();
+    expect(packsIn({})).toEqual([]);
+    const list = packsIn({ ...at('citystacker.tokens.10', 20), ...at('citystacker.tokens.200', 900) });
+    expect(list.map((x) => [x.tokens, x.saving])).toEqual([
+      [10, 0],
+      [200, 0],
+    ]);
   });
 });

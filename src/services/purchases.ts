@@ -14,22 +14,21 @@ import { nativeStore, type StoreProduct } from './nativeStore';
 // geliştirme sürümünde mağaza taklit edilir ki akışlar denenebilsin
 const SIMULATE = __DEV__;
 
-export type TokenPack = { id: string; tokens: number; bonus?: number };
+// saving: jeton başına en küçük pakete göre yüzde kaç ucuz (gerçek fiyatlardan)
+export type TokenPack = { id: string; tokens: number; saving: number };
 export type ProProduct = { id: string; plan: ProPlan };
 
-const BONUS: Record<number, number> = { 15: 20, 40: 35, 100: 50 };
-const TOKEN_PACKS: TokenPack[] = Object.entries(TOKEN_IDS).map(([id, tokens]) => ({
-  id,
-  tokens,
-  bonus: BONUS[tokens],
-}));
 const PRO_PRODUCTS: ProProduct[] = Object.entries(PRO_IDS).map(([id, plan]) => ({ id, plan }));
-const ALL_IDS = [...TOKEN_PACKS.map((p) => p.id), STARTER_ID, ...PRO_PRODUCTS.map((p) => p.id)];
+const ALL_IDS = [...Object.keys(TOKEN_IDS), STARTER_ID, ...PRO_PRODUCTS.map((p) => p.id)];
 
 type Shelf = Record<string, StoreProduct>;
 
 // sadece geliştirmede kullanılan örnek fiyatlar: [TL, dolar]
 const SAMPLE: Record<string, [number, number]> = {
+  'citystacker.tokens.10': [19.99, 0.99],
+  'citystacker.tokens.50': [69.99, 2.99],
+  'citystacker.tokens.100': [119.99, 4.99],
+  'citystacker.tokens.200': [199.99, 8.99],
   'citystacker.starter': [49.99, 1.99],
   'citystacker.pro.monthly': [39.99, 1.99],
   'citystacker.pro.yearly': [199.99, 9.99],
@@ -65,12 +64,24 @@ export type Shop = {
   yearlySaving: number;
 };
 
+export function packsIn(s: Shelf): TokenPack[] {
+  const list = Object.entries(TOKEN_IDS).filter(([id]) => s[id]);
+  if (list.length === 0) return [];
+  const each = ([id, tokens]: [string, number]) => s[id].amount / tokens;
+  const base = each(list[0]);
+  return list.map((x) => ({
+    id: x[0],
+    tokens: x[1],
+    saving: base > 0 ? Math.max(0, Math.round((1 - each(x) / base) * 100)) : 0,
+  }));
+}
+
 function describe(s: Shelf): Shop {
   const month = s['citystacker.pro.monthly']?.amount;
   const year = s['citystacker.pro.yearly']?.amount;
   return {
     open: Object.keys(s).length > 0,
-    packs: TOKEN_PACKS.filter((p) => s[p.id]),
+    packs: packsIn(s),
     starter: !!s[STARTER_ID],
     plans: PRO_PRODUCTS.filter((p) => s[p.id]),
     price: (id) => s[id]?.price ?? '',

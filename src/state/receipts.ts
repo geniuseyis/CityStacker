@@ -16,10 +16,10 @@ export const STARTER_ID = 'citystacker.starter';
 export const STARTER_TOKENS = 30;
 
 export const TOKEN_IDS: Record<string, number> = {
-  'citystacker.tokens.5': 5,
-  'citystacker.tokens.15': 15,
-  'citystacker.tokens.40': 40,
+  'citystacker.tokens.10': 10,
+  'citystacker.tokens.50': 50,
   'citystacker.tokens.100': 100,
+  'citystacker.tokens.200': 200,
 };
 
 const pick = <T>(table: Record<string, T>, id: string) => (Object.hasOwn(table, id) ? table[id] : undefined);
