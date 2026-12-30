@@ -1,11 +1,13 @@
 import { Ionicons } from '@expo/vector-icons';
-import type { ComponentProps, ReactNode } from 'react';
+import { useEffect, useState, type ComponentProps, type ReactNode } from 'react';
 import {
+  ActivityIndicator,
   Pressable,
   StyleSheet,
   Switch,
   Text,
   View,
+  type GestureResponderEvent,
   type StyleProp,
   type TextProps,
   type TextStyle,
@@ -14,6 +16,7 @@ import {
 import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 import { tapFeedback } from '@/services/feedback';
 import { color, font, radius, space } from './tokens';
+import { useCalm } from './useCalm';
 
 type Variant = 'display' | 'title' | 'heading' | 'body' | 'label' | 'caption' | 'number';
 
@@ -53,18 +56,18 @@ export function Press({
   children,
   disabled,
   label,
-  silent,
   hitSlop,
   selected,
+  squeeze = 0.95,
 }: {
-  onPress?: () => void;
+  onPress?: (e: GestureResponderEvent) => void;
   style?: StyleProp<ViewStyle>;
   children: ReactNode;
   disabled?: boolean;
   label?: string;
-  silent?: boolean;
   hitSlop?: number;
   selected?: boolean;
+  squeeze?: number; // basınca küçülme; geniş kartlarda daha az
 }) {
   const sc = useSharedValue(1);
   const a = useAnimatedStyle(() => ({ transform: [{ scale: sc.value }] }));
@@ -75,11 +78,11 @@ export function Press({
       accessibilityState={{ disabled, selected }}
       disabled={disabled}
       hitSlop={hitSlop}
-      onPressIn={() => (sc.value = withSpring(0.95, { damping: 18, stiffness: 420 }))}
+      onPressIn={() => (sc.value = withSpring(squeeze, { damping: 18, stiffness: 420 }))}
       onPressOut={() => (sc.value = withSpring(1, { damping: 14, stiffness: 320 }))}
-      onPress={() => {
-        if (!silent) tapFeedback();
-        onPress?.();
+      onPress={(e) => {
+        tapFeedback();
+        onPress?.(e);
       }}
       style={[a, disabled && { opacity: 0.4 }, style]}
     >
@@ -101,7 +104,7 @@ export function Button({
 }: {
   title: string;
   onPress?: () => void;
-  kind?: 'primary' | 'secondary' | 'ghost';
+  kind?: 'primary' | 'secondary';
   icon?: IconName;
   right?: ReactNode;
   disabled?: boolean;
@@ -114,19 +117,72 @@ export function Button({
       label={title}
       onPress={onPress}
       disabled={disabled}
-      style={[
-        styles.btn,
-        primary && styles.btnPrimary,
-        kind === 'secondary' && styles.btnSecondary,
-        kind === 'ghost' && styles.btnGhost,
-        style,
-      ]}
+      style={[styles.btn, primary && styles.btnPrimary, kind === 'secondary' && styles.btnSecondary, style]}
     >
       {icon && <Ionicons name={icon} size={20} color={fg} />}
       <T v="heading" style={{ color: fg, fontWeight: primary ? font.bold : font.semibold }}>
         {title}
       </T>
       {right}
+    </Press>
+  );
+}
+
+// Kartların içindeki tek satırlık düğme; tint verilmezse gri zemin üstünde koyu yazı.
+export function Capsule({
+  title,
+  onPress,
+  label = title,
+  tint,
+  gold,
+  icon,
+  coins,
+  big,
+  busy,
+  disabled,
+}: {
+  title: string;
+  onPress: (e: GestureResponderEvent) => void;
+  label?: string;
+  tint?: string;
+  gold?: boolean;
+  icon?: IconName;
+  coins?: number; // yazının yanında jeton ve sayısı
+  big?: boolean;
+  busy?: boolean;
+  disabled?: boolean;
+}) {
+  const ink = gold ? color.goldInk : tint ? color.accentInk : color.text;
+  return (
+    <Press
+      label={label}
+      onPress={onPress}
+      disabled={disabled}
+      hitSlop={6}
+      style={[
+        styles.capsule,
+        big && styles.capsuleBig,
+        { backgroundColor: gold ? color.gold : (tint ?? color.surfaceStrong) },
+      ]}
+    >
+      {busy ? (
+        <ActivityIndicator color={ink} size="small" />
+      ) : (
+        <>
+          {icon && <Ionicons name={icon} size={14} color={ink} />}
+          <T v="label" numberOfLines={1} style={{ color: ink, fontSize: 15, fontWeight: font.bold }}>
+            {title}
+          </T>
+          {coins !== undefined && (
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+              <Coin size={15} />
+              <T v="label" style={{ color: ink, fontSize: 15, fontWeight: font.bold }}>
+                {coins}
+              </T>
+            </View>
+          )}
+        </>
+      )}
     </Press>
   );
 }
@@ -193,42 +249,22 @@ export function Coin({ size = 16 }: { size?: number }) {
   );
 }
 
-export function Pill({
-  icon,
-  coin,
-  text,
-  tint,
-  label,
-  plus,
-}: {
-  icon?: IconName;
-  plus?: boolean;
-  coin?: boolean;
-  text: string;
-  tint?: string;
-  label?: string;
-}) {
-  return (
-    <View style={styles.pill} accessible accessibilityLabel={label ?? text}>
-      {coin && <Coin size={16} />}
-      {icon && <Ionicons name={icon} size={14} color={tint ?? color.accent} />}
-      <T v="caption" style={{ fontWeight: font.semibold, fontVariant: ['tabular-nums'] }}>
-        {text}
-      </T>
-      {plus && (
-        <View style={styles.pillPlus}>
-          <Ionicons name="add" size={12} color={color.goldInk} />
-        </View>
-      )}
-    </View>
-  );
-}
-
 // iPhone'un kendi anahtarı
-export function Toggle({ value, onChange, label }: { value: boolean; onChange: (v: boolean) => void; label: string }) {
+export function Toggle({
+  value,
+  onChange,
+  label,
+  disabled,
+}: {
+  value: boolean;
+  onChange: (v: boolean) => void;
+  label: string;
+  disabled?: boolean;
+}) {
   return (
     <Switch
       accessibilityLabel={label}
+      disabled={disabled}
       value={value}
       onValueChange={(v) => {
         tapFeedback();
@@ -241,23 +277,37 @@ export function Toggle({ value, onChange, label }: { value: boolean; onChange: (
   );
 }
 
+// Yan yana seçenekler. Beyaz kapsül, alttaki bar gibi seçilene kayar.
 export function Segmented<K extends string>({
+  label,
   options,
   value,
   onChange,
 }: {
+  label?: string; // neyin seçildiği, VoiceOver için
   options: { key: K; label: string }[];
   value: K;
   onChange: (k: K) => void;
 }) {
+  const calm = useCalm();
+  const [width, setWidth] = useState(0);
+  const index = options.findIndex((o) => o.key === value);
+  const pos = useSharedValue(index);
+  useEffect(() => {
+    pos.value = calm ? index : withSpring(index, { mass: 1, stiffness: 420, damping: 34 });
+  }, [index, calm, pos]);
+  const item = (width - SEG_PAD * 2) / options.length;
+  const thumb = useAnimatedStyle(() => ({ width: item, transform: [{ translateX: pos.value * item }] }));
   return (
-    <View style={styles.seg} accessibilityRole="radiogroup">
+    <View style={styles.seg} accessibilityRole="radiogroup" onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
+      {width > 0 && index >= 0 && <Animated.View style={[styles.segThumb, thumb]} />}
       {options.map((o) => {
         const on = o.key === value;
         return (
           <Pressable
             key={o.key}
             accessibilityRole="radio"
+            accessibilityLabel={label ? `${label}, ${o.label}` : o.label}
             accessibilityState={{ selected: on }}
             onPress={() => {
               if (!on) {
@@ -265,12 +315,15 @@ export function Segmented<K extends string>({
                 onChange(o.key);
               }
             }}
-            hitSlop={{ top: 6, bottom: 6 }}
-            style={[styles.segItem, on && styles.segOn]}
+            hitSlop={{ top: 4, bottom: 4 }}
+            style={styles.segItem}
           >
             <T
-              v="caption"
-              style={{ fontWeight: on ? font.bold : font.medium, color: on ? color.text : color.textMuted }}
+              v="label"
+              numberOfLines={1}
+              adjustsFontSizeToFit
+              minimumFontScale={0.75}
+              style={{ fontWeight: on ? font.semibold : font.medium, color: on ? color.text : color.textMuted }}
             >
               {o.label}
             </T>
@@ -281,10 +334,12 @@ export function Segmented<K extends string>({
   );
 }
 
+const SEG_PAD = 3;
+
 const styles = StyleSheet.create({
   btn: {
     height: 54,
-    borderRadius: radius.lg,
+    borderRadius: radius.pill,
     paddingHorizontal: space.xl,
     flexDirection: 'row',
     alignItems: 'center',
@@ -293,35 +348,28 @@ const styles = StyleSheet.create({
   },
   btnPrimary: { backgroundColor: color.accent },
   btnSecondary: { backgroundColor: color.surfaceStrong },
-  btnGhost: { backgroundColor: 'transparent' },
-  icon: { alignItems: 'center', justifyContent: 'center', backgroundColor: color.surfaceStrong },
-  panel: { backgroundColor: color.surface, borderRadius: radius.xl },
-  pill: {
+  capsule: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
-    paddingHorizontal: 12,
-    height: 36,
-    borderRadius: radius.pill,
-    backgroundColor: color.floating,
-  },
-  pillPlus: {
-    width: 18,
-    height: 18,
-    borderRadius: 9,
-    marginRight: -4,
-    alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: color.gold,
+    gap: 6,
+    minWidth: 76,
+    height: 38,
+    paddingHorizontal: space.lg,
+    borderRadius: radius.pill,
   },
-  seg: { flexDirection: 'row', backgroundColor: '#E3E3E9', borderRadius: radius.sm, padding: 2 },
-  segItem: { flex: 1, height: 34, alignItems: 'center', justifyContent: 'center', borderRadius: 7 },
-  segOn: {
+  capsuleBig: { height: 46, paddingHorizontal: 20 },
+  icon: { alignItems: 'center', justifyContent: 'center', backgroundColor: color.surfaceStrong },
+  panel: { backgroundColor: color.surface, borderRadius: radius.xl },
+  seg: { flexDirection: 'row', height: 42, padding: SEG_PAD, borderRadius: 21, backgroundColor: '#E3E3E9' },
+  segItem: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6 },
+  segThumb: {
+    position: 'absolute',
+    top: SEG_PAD,
+    left: SEG_PAD,
+    bottom: SEG_PAD,
+    borderRadius: 18,
     backgroundColor: color.surface,
-    shadowColor: '#000',
-    shadowOpacity: 0.12,
-    shadowRadius: 3,
-    shadowOffset: { width: 0, height: 1 },
-    elevation: 2,
+    boxShadow: '0px 1px 4px rgba(0,0,0,0.14)',
   },
 });

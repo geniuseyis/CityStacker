@@ -8,13 +8,14 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useT } from '@/i18n';
 import { ThemePreview } from '@/render/ThemePreview';
 import { tapFeedback } from '@/services/feedback';
-import { todayKey } from '@/state/daily';
 import type { RunEntry } from '@/state/schema';
 import { useLook, useProgress } from '@/state/store';
 import { Button, T } from '@/ui/components';
 import { FocusBar } from '@/ui/FocusBar';
 import { useBarSpace } from '@/ui/GlassTabBar';
+import { BarEdge, Header } from '@/ui/Page';
 import { color, font, radius, space } from '@/ui/tokens';
+import { useToday } from '@/ui/useToday';
 
 const HERO_H = 180;
 
@@ -30,9 +31,10 @@ const MEDALS = [
 export default function Records() {
   const t = useT();
   const p = useProgress();
-  const { theme } = useLook();
+  const { theme, skin } = useLook();
   const insets = useSafeAreaInsets();
   const barSpace = useBarSpace();
+  const day = useToday();
   const [filter, setFilter] = useState<Filter>('all');
   const heroW = useWindowDimensions().width - space.lg * 2;
 
@@ -53,7 +55,7 @@ export default function Records() {
       : filter === 'daily'
         ? (runs[0]?.score ?? 0)
         : p.best[filter];
-  const today = p.daily?.date === todayKey() ? p.daily.best : 0;
+  const today = p.daily?.date === day ? p.daily.best : 0;
 
   const filters: { key: Filter; label: string }[] = [
     { key: 'all', label: t('all') },
@@ -67,9 +69,9 @@ export default function Records() {
     <View style={{ gap: space.lg, paddingBottom: space.sm }}>
       {/* rekor kartı */}
       <Animated.View entering={FadeInDown.duration(380)} style={styles.hero}>
-        {/* arka plan: temanın sahnesi, kule sağda; soldan koyulaşan perde metni okutur */}
+        {/* arka plan: temanın sahnesi, kule sağda; soldaki beyaz perde metni okutur */}
         <View style={StyleSheet.absoluteFill}>
-          <ThemePreview theme={theme} width={heroW} height={HERO_H} floors={4} towerAt={0.8} />
+          <ThemePreview theme={theme} skin={skin} width={heroW} height={HERO_H} floors={4} towerAt={0.8} />
         </View>
         <LinearGradient
           colors={['rgba(255,255,255,0.96)', 'rgba(255,255,255,0.72)', 'rgba(255,255,255,0)']}
@@ -79,7 +81,7 @@ export default function Records() {
           style={StyleSheet.absoluteFill}
         />
         <View style={{ flex: 1, padding: space.xl, gap: 6, justifyContent: 'center' }}>
-          <T v="label" style={{ color: theme.accent }}>
+          <T v="label" style={{ color: color.accent }}>
             {t('bestScore')}
           </T>
           <T style={styles.heroNum} numberOfLines={1} adjustsFontSizeToFit>
@@ -144,20 +146,23 @@ export default function Records() {
   return (
     <View style={[styles.root, { paddingTop: insets.top }]}>
       <FocusBar style="dark" />
-      <View style={styles.top}>
-        <T v="title">{t('records')}</T>
-      </View>
+      <Header title={t('records')} />
 
       <FlatList
         data={runs}
         keyExtractor={(r, i) => `${r.ts}-${i}`}
         ListHeaderComponent={header}
-        contentContainerStyle={{ paddingHorizontal: space.lg, paddingBottom: barSpace + space.lg, gap: space.sm }}
+        contentContainerStyle={{
+          paddingTop: space.sm,
+          paddingHorizontal: space.lg,
+          paddingBottom: barSpace + space.lg,
+          gap: space.sm,
+        }}
         showsVerticalScrollIndicator={false}
         ListEmptyComponent={
           <View style={styles.empty}>
             <View style={styles.emptyArt}>
-              <ThemePreview theme={theme} width={120} height={120} floors={1} />
+              <ThemePreview theme={theme} skin={skin} width={120} height={120} floors={1} />
             </View>
             <T v="heading" style={{ textAlign: 'center' }}>
               {t('noRunsTitle')}
@@ -171,12 +176,13 @@ export default function Records() {
               onPress={() =>
                 router.push({ pathname: '/play', params: { mode: filter === 'daily' ? 'daily' : 'endless' } })
               }
-              style={{ backgroundColor: theme.accent, alignSelf: 'stretch', marginTop: space.sm }}
+              style={{ alignSelf: 'stretch', marginTop: space.sm }}
             />
           </View>
         }
         renderItem={({ item, index }) => <RunRow run={item} rank={index} t={t} fmt={fmt} date={date} />}
       />
+      <BarEdge height={barSpace} />
     </View>
   );
 }
@@ -253,14 +259,6 @@ function Stat({ icon, label, value }: { icon: IconName; label: string; value: st
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: color.bg },
-  top: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: space.lg,
-    paddingTop: space.md,
-    paddingBottom: space.md,
-  },
   hero: {
     flexDirection: 'row',
     borderRadius: radius.xl,

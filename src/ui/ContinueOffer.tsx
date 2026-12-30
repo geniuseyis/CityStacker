@@ -27,7 +27,6 @@ type Props = {
   free: boolean; // Pro: oyun başına bir ücretsiz hak
   ad: boolean;
   shop: boolean; // jeton satın alınabiliyor mu
-  accent: string;
   active: boolean; // mağaza açıkken geri sayım durur
   onBuy: () => void;
   onFree: () => void;
@@ -78,23 +77,16 @@ export function ContinueOffer(p: Props) {
         </View>
 
         <View style={styles.track}>
-          <Animated.View style={[styles.fill, { backgroundColor: p.accent }, barStyle]} />
+          <Animated.View style={[styles.fill, barStyle]} />
         </View>
 
         {p.free ? (
-          <Button
-            title={t('continueFree')}
-            icon="sparkles"
-            onPress={armed(p.onFree)}
-            style={{ backgroundColor: p.accent }}
-            right={<ProTag />}
-          />
+          <Button title={t('continueFree')} icon="sparkles" onPress={armed(p.onFree)} right={<ProTag />} />
         ) : enough ? (
           <Button
             title={t('buyLife')}
             icon="heart"
             onPress={armed(p.onBuy)}
-            style={{ backgroundColor: p.accent }}
             right={
               <View style={styles.cost}>
                 <Coin size={14} />
@@ -105,12 +97,7 @@ export function ContinueOffer(p: Props) {
             }
           />
         ) : p.shop ? (
-          <Button
-            title={t('getTokens')}
-            icon="add-circle"
-            onPress={armed(p.onShop)}
-            style={{ backgroundColor: p.accent }}
-          />
+          <Button title={t('getTokens')} icon="add-circle" onPress={armed(p.onShop)} />
         ) : null}
 
         {p.ad && !p.free && (
@@ -159,7 +146,7 @@ const styles = StyleSheet.create({
   sheet: { padding: space.xl, gap: space.lg },
   icon: { width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center', marginBottom: 4 },
   track: { height: 4, borderRadius: 2, backgroundColor: color.track, overflow: 'hidden' },
-  fill: { height: '100%', borderRadius: 2 },
+  fill: { height: '100%', borderRadius: 2, backgroundColor: color.accent },
   cost: {
     flexDirection: 'row',
     alignItems: 'center',

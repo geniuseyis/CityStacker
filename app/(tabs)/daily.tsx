@@ -1,12 +1,23 @@
-import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
-import { LinearGradient } from 'expo-linear-gradient';
-import { useState, type ComponentProps } from 'react';
-import { Alert, ScrollView, StyleSheet, View } from 'react-native';
-import Animated, { FadeInDown, ZoomIn } from 'react-native-reanimated';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Ionicons } from '@expo/vector-icons';
+import { router } from 'expo-router';
+import { useMemo, useRef, useState, type ReactNode } from 'react';
+import {
+  Alert,
+  Pressable,
+  StyleSheet,
+  View,
+  useWindowDimensions,
+  type GestureResponderEvent,
+  type ViewInstance,
+} from 'react-native';
+import { WEATHER, createGame } from '@/engine';
 import { useT } from '@/i18n';
+import { STREET_LAND_MS, STREET_PAD, StreakStreet, streetRoof } from '@/render/DailyArt';
+import { MissionArt } from '@/render/MissionArt';
 import { adsAvailable, rewardedReady, showRewarded } from '@/services/ads';
-import type { MissionKind } from '@/state/missions';
+import { dropFeedback, rewardFeedback, tapFeedback } from '@/services/feedback';
+import { dailySeed } from '@/state/daily';
+import { modeFor, type MissionKind } from '@/state/missions';
 import {
   AD_TOKENS,
   DAILY_REWARDS,
@@ -22,44 +33,81 @@ import {
   useIsPro,
   useLook,
   useProgress,
+  useSettings,
+  type DailyStatus,
+  type MissionView,
 } from '@/state/store';
-import { Button, Coin, Press, T } from '@/ui/components';
+import { Balance, touchPoint, useCoinFlight } from '@/ui/Balance';
+import { Capsule, Coin, T } from '@/ui/components';
 import { FocusBar } from '@/ui/FocusBar';
 import { useBarSpace } from '@/ui/GlassTabBar';
+import { CARD, Page } from '@/ui/Page';
 import { color, font, radius, space } from '@/ui/tokens';
+import { useCalm } from '@/ui/useCalm';
+import { useToday } from '@/ui/useToday';
 
-type MciName = ComponentProps<typeof MaterialCommunityIcons>['name'];
+const ART = 44;
 
-const MISSION_ICON: Record<MissionKind, MciName> = {
-  perfectStreak: 'lightning-bolt',
-  floorsRun: 'office-building',
-  perfects: 'target',
-  games: 'gamepad-variant',
-  scoreRun: 'star-four-points',
-  dailyPlay: 'calendar-star',
-  weatherFloors: 'weather-windy',
-  ghostBeat: 'ghost',
+const HINT: Partial<Record<MissionKind, 'hint.perfectStreak' | 'hint.perfects' | 'hint.scoreRun'>> = {
+  perfectStreak: 'hint.perfectStreak',
+  perfects: 'hint.perfects',
+  scoreRun: 'hint.scoreRun',
 };
 
 export default function Daily() {
   const t = useT();
-  const insets = useSafeAreaInsets();
+  const { width, height } = useWindowDimensions();
   const barSpace = useBarSpace();
   const p = useProgress();
   const pro = useIsPro();
-  const { theme } = useLook();
-  const [toast, setToast] = useState<string | null>(null);
+  const ghost = !!p.ghosts[useSettings().difficulty];
+  const { theme, skin, crane } = useLook();
+  const calm = useCalm();
+  const { dock, fly, layer } = useCoinFlight();
+  const scene = useRef<ViewInstance>(null);
   const [busy, setBusy] = useState(false);
+  // Ödül basıldığı an kaydedilir; yazılar ise kat yerine oturunca değişir.
+  const [falling, setFalling] = useState<DailyStatus | null>(null);
 
-  const st = dailyStatus(p);
+  const today = useToday();
+  const real = dailyStatus(p);
+  const st = falling ?? real;
   const missions = missionView(p);
   const adsLeft = adTokensLeft(p);
-  const gift = proGiftReady(p);
+  const weather = useMemo(() => createGame(dailySeed(today), 'normal').weather, [today]);
+  const todayBest = p.daily?.date === today ? p.daily.best : 0;
+  const fmt = (n: number) => n.toLocaleString(t.locale);
 
-  const flash = (n: number) => {
+  const street = {
+    theme,
+    skin,
+    width: width - space.lg * 2,
+    height: Math.round(Math.max(208, Math.min(268, height * 0.28))),
+    day: st.day,
+  };
+
+  const won = (n: number, e?: GestureResponderEvent) => {
     if (n <= 0) return;
-    setToast(`+${n} ${t('tokens').toLowerCase()}`);
-    setTimeout(() => setToast(null), 1600);
+    rewardFeedback();
+    fly(n, e && touchPoint(e));
+  };
+
+  // vinç günün katını bırakır, jetonlar oturan katın çatısından kalkar
+  const collect = (times: number) => {
+    const n = claimDaily(times);
+    if (n <= 0) return;
+    if (calm) {
+      won(n);
+      return;
+    }
+    setFalling(st);
+    dropFeedback();
+    setTimeout(() => {
+      setFalling(null);
+      rewardFeedback();
+    }, STREET_LAND_MS);
+    const roof = streetRoof(street);
+    scene.current?.measureInWindow((x, y) => fly(n, { x: x + roof.x, y: y + roof.y }, STREET_LAND_MS));
   };
 
   const withAd = async (fn: () => void) => {
@@ -74,267 +122,380 @@ export default function Daily() {
     if (ok) fn();
   };
 
+  // görevin nasıl yapılacağı; ilerleme başlayınca yerini sayaca bırakır
+  const hintFor = (kind: MissionKind) => {
+    if (kind === 'ghostBeat') return ghost ? undefined : t('ghostLocked');
+    if (kind === 'weatherFloors')
+      return t(modeFor(kind, weather, ghost) === 'daily' ? 'hint.weatherToday' : 'hint.weather');
+    return HINT[kind] && t(HINT[kind]);
+  };
+
+  const play = (kind: MissionKind) =>
+    router.push({ pathname: '/play', params: { mode: modeFor(kind, weather, ghost) } });
+
+  const week = DAILY_REWARDS.length;
+  const full = st.claimedToday && st.day === week;
+  const nextGift = new Date(p.proGiftAt + 7 * 864e5).toLocaleDateString(t.locale, { day: 'numeric', month: 'long' });
+  const sky = t(`today.${weather}` as 'today.clear');
+
   return (
-    <View style={[styles.root, { paddingTop: insets.top }]}>
+    <>
       <FocusBar style="dark" />
-      <View style={styles.header}>
-        <T v="title">{t('dailyTitle')}</T>
-      </View>
-
-      <ScrollView
-        contentContainerStyle={{ padding: space.lg, paddingBottom: barSpace + space.lg, gap: space.lg }}
-        showsVerticalScrollIndicator={false}
+      <Page
+        title={t('dailyTitle')}
+        right={<Balance dock={dock} onPress={() => router.push('/shop')} />}
+        bottom={barSpace}
+        footer={layer}
       >
-        {/* giriş serisi */}
-        <Animated.View entering={FadeInDown.duration(320)} style={styles.card}>
-          <View style={styles.cardHead}>
-            <MaterialCommunityIcons name="fire" size={20} color={theme.accent} />
-            <T v="heading" style={{ flex: 1 }}>
-              {t('streakTitle')}
-            </T>
-            <T v="caption" muted>
-              {t('streakDay', { n: st.day })}
-            </T>
+        {/* haftanın sokağı */}
+        <View style={styles.card}>
+          <View ref={scene} collapsable={false}>
+            <StreakStreet {...street} crane={crane} done={real.claimedToday} calm={calm} />
           </View>
-          <T v="caption" faint style={{ lineHeight: 17 }}>
-            {t('streakHint')}
-          </T>
-          <View style={styles.days}>
-            {DAILY_REWARDS.map((r, i) => {
-              const d = i + 1;
-              const done = st.claimedToday ? d <= st.day : d < st.day;
-              const today = d === st.day;
-              const big = d === 7;
-              return (
-                <View
-                  key={d}
-                  style={[
-                    styles.day,
-                    done && styles.dayDone,
-                    today && !st.claimedToday && { borderColor: theme.accent, backgroundColor: theme.accent + '14' },
-                    big && styles.dayBig,
-                  ]}
-                >
-                  <T v="caption" faint style={{ fontSize: 11 }}>
-                    {d}
-                  </T>
-                  {done ? <Ionicons name="checkmark" size={16} color={color.success} /> : <Coin size={big ? 18 : 14} />}
-                  <T v="caption" style={{ fontWeight: font.bold, fontSize: 12 }}>
-                    {r}
-                  </T>
-                </View>
-              );
-            })}
-          </View>
-          {st.claimable ? (
-            <View style={{ gap: space.sm }}>
-              <Button
-                title={`${t('claim')} +${st.reward}`}
-                icon="gift"
-                onPress={() => flash(claimDaily(1))}
-                style={{ backgroundColor: theme.accent }}
+          <View
+            style={styles.days}
+            accessible
+            accessibilityLabel={t('streakSaid', { n: st.day, r: st.reward, last: DAILY_REWARDS[week - 1] })}
+          >
+            {DAILY_REWARDS.map((n, i) => (
+              <Day
+                key={i}
+                reward={n}
+                today={i + 1 === st.day}
+                done={i + 1 < st.day || (i + 1 === st.day && st.claimedToday)}
               />
-              {rewardedReady() && (
-                <Button
-                  title={t('claimDouble')}
-                  kind="secondary"
-                  icon="play-circle-outline"
-                  onPress={() => withAd(() => flash(claimDaily(2)))}
-                />
-              )}
-            </View>
-          ) : (
-            <View style={styles.doneRow}>
-              <Ionicons name="time-outline" size={16} color={color.textMuted} />
+            ))}
+          </View>
+          <View style={styles.action}>
+            <View style={{ flex: 1, gap: 2 }}>
+              <T v="heading">
+                {full ? t('streetFull') : st.claimedToday ? t('streakDone') : t('streakDay', { n: st.day })}
+              </T>
               <T v="caption" muted>
-                {t('comeBackTomorrow')}
+                {full
+                  ? t('streetNew')
+                  : st.claimedToday
+                    ? t('streakNext', { n: DAILY_REWARDS[st.day] })
+                    : t(
+                        !st.claimable
+                          ? 'comeBackTomorrow'
+                          : st.day > 1
+                            ? 'streakHint'
+                            : p.streak.last
+                              ? 'streakAgain'
+                              : 'streakFirst'
+                      )}
               </T>
             </View>
-          )}
-        </Animated.View>
-
-        {/* Pro hediyesi */}
-        {pro && (
-          <Animated.View entering={FadeInDown.delay(60).duration(320)} style={[styles.card, styles.proCard]}>
-            <LinearGradient
-              colors={['#FFF6DE', '#FFE9B3']}
-              start={{ x: 0, y: 0 }}
-              end={{ x: 1, y: 1 }}
-              style={StyleSheet.absoluteFill}
-            />
-            <View style={styles.cardHead}>
-              <Ionicons name="diamond" size={18} color="#B27700" />
-              <T v="heading" style={{ flex: 1 }}>
-                {t('proGiftTitle')}
-              </T>
-            </View>
-            {gift ? (
-              <Button
-                title={`${t('claim')} +${PRO_GIFT}`}
-                icon="gift"
-                onPress={() => flash(claimProGift() ? PRO_GIFT : 0)}
-                style={{ backgroundColor: color.gold }}
+            {st.claimable ? (
+              <Capsule
+                title={t('collect')}
+                label={t('collectN', { n: st.reward })}
+                coins={st.reward}
+                tint={color.accent}
+                big
+                onPress={() => collect(1)}
               />
             ) : (
-              <T v="caption" muted>
-                {t('proGiftNext', {
-                  date: new Date(p.proGiftAt + 7 * 864e5).toLocaleDateString(t.locale, {
-                    day: 'numeric',
-                    month: 'long',
-                  }),
-                })}
-              </T>
+              st.claimedToday && <Tick />
             )}
-          </Animated.View>
-        )}
-
-        {/* reklamla jeton */}
-        {adsAvailable() && (
-          <Animated.View entering={FadeInDown.delay(100).duration(320)} style={[styles.card, styles.row]}>
-            <View style={[styles.tile, { backgroundColor: '#FFF3D1' }]}>
-              <Ionicons name="play" size={18} color="#B27700" />
+          </View>
+          {st.claimable && rewardedReady() && (
+            <View style={styles.double}>
+              <Capsule title={t('claimDouble')} icon="play-circle-outline" onPress={() => withAd(() => collect(2))} />
             </View>
-            <View style={{ flex: 1 }}>
-              <T v="heading" style={{ fontSize: 15 }}>
-                {t('watchForTokens', { n: AD_TOKENS })}
+          )}
+          {pro && (
+            <View style={styles.gift}>
+              <Ionicons name="diamond" size={20} color={color.goldIcon} />
+              <T v="body" style={{ flex: 1 }}>
+                {t('proGiftTitle')}
               </T>
-              <T v="caption" faint>
+              {proGiftReady(p) ? (
+                <Capsule
+                  title={t('collect')}
+                  label={`${t('proGiftTitle')}, ${t('collectN', { n: PRO_GIFT })}`}
+                  coins={PRO_GIFT}
+                  tint={color.accent}
+                  onPress={(e) => won(claimProGift() ? PRO_GIFT : 0, e)}
+                />
+              ) : (
+                <T v="caption" muted accessibilityLabel={t('proGiftNext', { date: nextGift })}>
+                  {nextGift}
+                </T>
+              )}
+            </View>
+          )}
+        </View>
+
+        <View style={{ gap: space.sm }}>
+          <View style={styles.head}>
+            <T v="heading" accessibilityRole="header">
+              {t('today')}
+            </T>
+            <T v="caption" muted>
+              {t(missions.every((m) => m.claimed) ? 'missionsDone' : 'missionsHint')}
+            </T>
+          </View>
+          <View style={styles.card}>
+            <Task
+              art={<MissionArt kind="tower" theme={theme} skin={skin} weather={weather} size={ART} />}
+              title={t('daily')}
+              said={todayBest ? t('todayBest', { n: fmt(todayBest) }) : sky}
+              onPlay={() => play('dailyPlay')}
+            >
+              <T v="caption" muted>
+                {todayBest
+                  ? t('todayBest', { n: fmt(todayBest) })
+                  : WEATHER[weather].score > 1
+                    ? `${sky}, ${t('weatherBonus', { n: fmt(WEATHER[weather].score) })}`
+                    : sky}
+              </T>
+            </Task>
+            {missions.map((m, i) => (
+              <MissionRow
+                key={m.id}
+                mission={m}
+                art={<MissionArt kind={m.kind} theme={theme} skin={skin} weather={weather} size={ART} />}
+                hint={hintFor(m.kind)}
+                last={i === missions.length - 1}
+                onPlay={() => play(m.kind)}
+                onClaim={(e) => won(claimMission(m.id), e)}
+              />
+            ))}
+          </View>
+        </View>
+
+        {adsAvailable() && (
+          <View style={[styles.card, styles.row]}>
+            <View style={{ flex: 1, gap: 2 }}>
+              <T v="heading">{t('watchForTokens', { n: AD_TOKENS })}</T>
+              <T v="caption" muted>
                 {adsLeft > 0 ? t('adsLeftToday', { n: adsLeft }) : t('comeBackTomorrow')}
               </T>
             </View>
-            <Press
-              label={t('freeTokens')}
-              hitSlop={6}
-              disabled={adsLeft <= 0 || busy}
-              onPress={() => withAd(() => flash(grantAdTokens()))}
-              style={[styles.smallBtn, { backgroundColor: theme.accent }]}
-            >
-              <Coin size={14} />
-              <T v="caption" style={{ color: color.accentInk, fontWeight: font.bold }}>
-                +{AD_TOKENS}
-              </T>
-            </Press>
-          </Animated.View>
+            <Capsule
+              title={t('collect')}
+              coins={AD_TOKENS}
+              tint={color.accent}
+              disabled={adsLeft <= 0}
+              busy={busy}
+              onPress={() => withAd(() => won(grantAdTokens()))}
+            />
+          </View>
         )}
+      </Page>
+    </>
+  );
+}
 
-        {/* görevler */}
-        <View style={[styles.cardHead, { marginTop: space.sm }]}>
-          <T v="label" faint style={{ flex: 1 }}>
-            {t('missionsTitle')}
-          </T>
-          <T v="caption" faint>
-            {t('missionsHint')}
-          </T>
-        </View>
-        {missions.map((m, i) => {
-          const ratio = Math.min(1, m.progress / m.target);
-          return (
-            <Animated.View
-              key={m.id}
-              entering={FadeInDown.delay(140 + i * 60).duration(320)}
-              style={[styles.card, styles.row, m.claimed && { opacity: 0.55 }]}
-            >
-              <View style={[styles.tile, { backgroundColor: color.surfaceStrong }]}>
-                <MaterialCommunityIcons name={MISSION_ICON[m.kind]} size={18} color={color.text} />
-              </View>
-              <View style={{ flex: 1, gap: 6 }}>
-                <T v="body" style={{ fontSize: 14, lineHeight: 18 }}>
-                  {t(`mission.${m.kind}` as 'mission.games', { n: m.target.toLocaleString(t.locale) })}
-                </T>
-                <View style={styles.track}>
-                  <View
-                    style={[
-                      styles.fill,
-                      { width: `${ratio * 100}%`, backgroundColor: m.done ? color.success : theme.accent },
-                    ]}
-                  />
-                </View>
-                <T v="caption" faint style={{ fontVariant: ['tabular-nums'] }}>
-                  {Math.min(m.progress, m.target).toLocaleString(t.locale)} / {m.target.toLocaleString(t.locale)}
-                </T>
-              </View>
-              {m.claimed ? (
-                <Ionicons name="checkmark-circle" size={26} color={color.success} />
-              ) : (
-                <Press
-                  label={`${t('claim')} +${m.reward}`}
-                  hitSlop={6}
-                  disabled={!m.done}
-                  onPress={() => flash(claimMission(m.id))}
-                  style={[styles.smallBtn, { backgroundColor: m.done ? color.success : color.surfaceStrong }]}
-                >
-                  <Coin size={14} />
-                  <T v="caption" style={{ color: m.done ? color.accentInk : color.text, fontWeight: font.bold }}>
-                    +{m.reward}
-                  </T>
-                </Press>
-              )}
-            </Animated.View>
-          );
-        })}
-      </ScrollView>
+// toplanmış ödülün işareti, satırlardaki oynat düğmesiyle aynı hizada
+const Tick = () => (
+  <View style={[styles.go, { backgroundColor: 'transparent' }]}>
+    <Ionicons name="checkmark" size={24} color={color.textFaint} />
+  </View>
+);
 
-      {toast && (
-        <Animated.View entering={ZoomIn.springify()} style={[styles.toast, { bottom: barSpace }]}>
-          <Coin size={18} />
-          <T v="heading" style={{ fontSize: 15 }}>
-            {toast}
-          </T>
-        </Animated.View>
-      )}
+// binanın altındaki ödül: toplananlar işaretli, bugünkü gri kapsülde
+function Day({ reward, today, done }: { reward: number; today: boolean; done: boolean }) {
+  return (
+    <View style={styles.day}>
+      <View style={[styles.reward, { backgroundColor: today && !done ? color.surfaceStrong : color.surface }]}>
+        {done ? <Ionicons name="checkmark" size={14} color={color.textFaint} /> : <Coin size={14} />}
+        <T v="caption" maxFontSizeMultiplier={1.1} style={[styles.rewardText, done && { color: color.textFaint }]}>
+          {reward}
+        </T>
+      </View>
     </View>
   );
 }
 
+function MissionRow({
+  mission: m,
+  hint,
+  onClaim,
+  ...rest
+}: {
+  mission: MissionView;
+  art: ReactNode;
+  hint?: string;
+  last: boolean;
+  onPlay: () => void;
+  onClaim: (e: GestureResponderEvent) => void;
+}) {
+  const t = useT();
+  const fmt = (n: number) => n.toLocaleString(t.locale);
+  const now = fmt(Math.min(m.progress, m.target));
+  const title = t(`mission.${m.kind}` as 'mission.games', { n: fmt(m.target) });
+  return (
+    <Task
+      {...rest}
+      title={title}
+      said={[m.progress > 0 ? t('countSaid', { n: now, of: fmt(m.target) }) : hint, t('nTokens', { n: m.reward })]
+        .filter(Boolean)
+        .join(', ')}
+      state={m.claimed ? 'claimed' : m.done ? 'done' : 'open'}
+      reward={m.reward}
+      onClaim={onClaim}
+    >
+      {!m.done && (
+        <View style={styles.meta}>
+          <Coin size={14} />
+          <T v="caption" style={{ fontWeight: font.semibold }}>
+            {m.reward}
+          </T>
+          {m.progress > 0 ? (
+            <>
+              <View style={styles.track}>
+                <View style={[styles.fill, { width: `${(m.progress / m.target) * 100}%` }]} />
+              </View>
+              <T v="caption" muted style={{ fontVariant: ['tabular-nums'] }}>
+                {now}/{fmt(m.target)}
+              </T>
+            </>
+          ) : (
+            hint && (
+              <T v="caption" muted style={{ flex: 1 }}>
+                {hint}
+              </T>
+            )
+          )}
+        </View>
+      )}
+    </Task>
+  );
+}
+
+// Bugün yapılacak bir şey. Satıra dokununca ona uygun oyun açılır, bitince yerine
+// ödülü toplama düğmesi gelir.
+function Task({
+  art,
+  title,
+  said,
+  state = 'open',
+  reward = 0,
+  last,
+  onPlay,
+  onClaim,
+  children,
+}: {
+  art: ReactNode;
+  title: string;
+  said: string;
+  state?: 'open' | 'done' | 'claimed';
+  reward?: number;
+  last?: boolean;
+  onPlay: () => void;
+  onClaim?: (e: GestureResponderEvent) => void;
+  children?: ReactNode;
+}) {
+  const t = useT();
+  const open = state === 'open';
+  return (
+    <Pressable
+      disabled={!open}
+      accessible={state !== 'done'}
+      accessibilityRole={open ? 'button' : undefined}
+      accessibilityLabel={state === 'claimed' ? `${title}, ${t('collected')}` : `${title}, ${said}`}
+      accessibilityHint={open ? t('play') : undefined}
+      onPress={() => {
+        tapFeedback();
+        onPlay();
+      }}
+      style={({ pressed }) => [styles.task, pressed && { backgroundColor: color.bg }]}
+    >
+      <View style={styles.art}>{art}</View>
+      <View style={[styles.taskBody, !last && styles.line]}>
+        <View style={{ flex: 1, gap: 4 }}>
+          <T v="body" style={[{ lineHeight: 20 }, state === 'claimed' && { color: color.textFaint }]}>
+            {title}
+          </T>
+          {children}
+        </View>
+        {open ? (
+          <View style={styles.go}>
+            <Ionicons name="play" size={15} color={color.text} style={{ marginLeft: 2 }} />
+          </View>
+        ) : state === 'claimed' ? (
+          <Tick />
+        ) : (
+          <Capsule
+            title={t('collect')}
+            label={`${title}, ${t('collectN', { n: reward })}`}
+            coins={reward}
+            tint={color.accent}
+            onPress={onClaim!}
+          />
+        )}
+      </View>
+    </Pressable>
+  );
+}
+
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: color.bg },
-  header: {
+  card: CARD,
+  days: { flexDirection: 'row', paddingHorizontal: STREET_PAD, paddingTop: 10 },
+  day: { flex: 1, alignItems: 'center' },
+  reward: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: space.lg,
-    paddingTop: space.md,
+    justifyContent: 'center',
+    gap: 4,
+    minWidth: 40,
+    height: 28,
+    paddingHorizontal: 6,
+    borderRadius: radius.pill,
   },
-  card: { padding: space.lg, gap: space.md, borderRadius: radius.xl, backgroundColor: color.surface },
-  proCard: { overflow: 'hidden', borderWidth: 1, borderColor: '#F0D48A' },
-  cardHead: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
-  days: { flexDirection: 'row', gap: 6 },
-  day: {
-    flex: 1,
+  rewardText: { fontSize: 14, fontWeight: font.semibold, fontVariant: ['tabular-nums'] },
+  action: {
+    flexDirection: 'row',
     alignItems: 'center',
-    gap: 3,
+    gap: space.md,
+    minHeight: 72, // düğme işarete dönünce kart kısalmasın
+    paddingTop: 10,
+    paddingBottom: space.lg,
+    paddingHorizontal: space.lg,
+  },
+  double: { paddingHorizontal: space.lg, paddingBottom: space.lg },
+  row: { flexDirection: 'row', alignItems: 'center', gap: space.md, padding: space.lg },
+  gift: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.md,
+    minHeight: 58,
+    marginLeft: space.lg,
     paddingVertical: 8,
-    borderRadius: radius.sm,
-    borderWidth: 1.5,
-    borderColor: color.bg,
-    backgroundColor: color.bg,
+    paddingRight: space.lg,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: color.borderStrong,
   },
-  dayDone: { borderColor: '#B9E3C3', backgroundColor: '#EAF7ED' },
-  dayBig: { flex: 1.25 },
-  doneRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 6 },
-  row: { flexDirection: 'row', alignItems: 'center', gap: space.md },
-  tile: { width: 40, height: 40, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
-  smallBtn: {
+  head: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    justifyContent: 'space-between',
+    paddingHorizontal: space.xxl,
+  },
+  task: { flexDirection: 'row', alignItems: 'center', gap: space.md, paddingLeft: space.lg },
+  taskBody: {
+    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 5,
-    paddingHorizontal: 12,
-    height: 34,
-    borderRadius: radius.pill,
+    gap: space.md,
+    minHeight: 68,
+    paddingVertical: 10,
+    paddingRight: space.lg,
   },
-  track: { height: 5, borderRadius: 3, backgroundColor: color.track, overflow: 'hidden' },
-  fill: { height: '100%', borderRadius: 3 },
-  toast: {
-    position: 'absolute',
-    alignSelf: 'center',
-    flexDirection: 'row',
+  line: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: color.borderStrong },
+  art: { borderRadius: radius.md, overflow: 'hidden' },
+  meta: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  track: { width: 64, height: 5, marginLeft: 6, borderRadius: 3, backgroundColor: color.track, overflow: 'hidden' },
+  fill: { height: '100%', borderRadius: 3, backgroundColor: color.accent },
+  go: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
     alignItems: 'center',
-    gap: space.sm,
-    paddingHorizontal: space.lg,
-    height: 46,
-    borderRadius: radius.pill,
-    backgroundColor: color.surface,
-    borderWidth: 1,
-    borderColor: color.borderStrong,
+    justifyContent: 'center',
+    backgroundColor: color.surfaceStrong,
   },
 });

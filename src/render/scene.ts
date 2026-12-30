@@ -38,6 +38,13 @@ const HANG_MAX = 13; // derece
 const FINALE_TIME = 1.3; // kapanışta uzaklaşma süresi (sn)
 const FINALE_MIN = 0.07; // en küçük ölçek, ~70 kat sığar; daha yükseğinin tepesi görünür
 
+// Sahnenin ekrandaki ölçeği ve üst boşluğu; jib: vinç kirişinin üst kenarı
+export function sceneFrame(width: number, fitHeight: number, fitTop: number, clear = 0) {
+  const k = Math.min(width / VIEW_W, fitHeight / VIEW_H, (fitTop + fitHeight - clear) / (VIEW_H - JIB_Y));
+  const oy = fitTop + fitHeight - VIEW_H * k;
+  return { k, oy, jib: oy + JIB_Y * k };
+}
+
 type Particle = {
   x: number;
   y: number;
@@ -66,6 +73,7 @@ type Falling = { x: number; y: number; vx: number; vy: number; rot: number; vr: 
 export class Scene {
   theme: SkyTheme;
   reducedMotion = false;
+  showcase = false; // ana menü: üstte koyulaşan gök, şimşek ve parlama yok
 
   private blockPics = new Map<string, SkPicture>();
   private span = SPAN; // sahne ekrana göre çok küçükse genişler (ana menü, küçük telefon)
@@ -301,7 +309,7 @@ export class Scene {
         if (ev.grade === 'perfect') {
           this.rings.push({ x: ev.x, y: ev.y + BLOCK / 2, t: 0, color: '#FFFFFF' });
           this.confetti(ev.x, ev.y, Math.round(26 * lots));
-          if (!this.reducedMotion) this.flash = Math.max(this.flash, 0.5);
+          if (!this.reducedMotion && !this.showcase) this.flash = Math.max(this.flash, 0.5);
         } else {
           this.dust(ev.x, y, Math.round((ev.grade === 'good' ? 8 : 12) * lots), 0.6);
         }
@@ -416,9 +424,10 @@ export class Scene {
     if (finaleY === null) this.finale = 0;
     else this.finale = this.reducedMotion ? 1 : Math.min(1, this.finale + dt / FINALE_TIME);
 
-    const near = Math.min(width / VIEW_W, fitHeight / VIEW_H, (fitTop + fitHeight - clear) / (VIEW_H - JIB_Y));
+    const frame = sceneFrame(width, fitHeight, fitTop, clear);
+    const near = frame.k;
     let k = near;
-    let oy = fitTop + fitHeight - VIEW_H * k;
+    let oy = frame.oy;
     // Kapanış: kamera uzaklaşır, zemin finaleY'ye oturur ve kulenin tamamı görünür.
     // Motorun durumuna dokunulmaz, sahne kaydırılmış bir kopyayla çizilir.
     const e = this.finale;
@@ -502,6 +511,15 @@ export class Scene {
     c.translate(s.camX * 0.1, GROUND_Y - 3800 + s.camY * 0.85);
     c.drawPicture(this.clouds);
     c.restore();
+
+    // menüde vincin üstündeki isim ve saat, açık gökte ve bulutta da okunsun
+    if (this.showcase) {
+      const deep = t.skyHigh[0];
+      const end = (skyLow * 0.5 - oy) / k;
+      p.setShader(linear(0, -oy / k, 0, end, [alpha(deep, 0.6), alpha(deep, 0.5), alpha(deep, 0)], [0, 0.45, 1]));
+      c.drawRect(R(-this.span, -oy / k, VIEW_W + this.span * 2, end + oy / k), p);
+      p.setShader(null);
+    }
 
     for (const l of this.layers) {
       const dy = s.camY * l.depth;
@@ -769,7 +787,7 @@ export class Scene {
       this.boltIn -= dt;
       if (this.boltIn <= 0) {
         this.boltIn = 5 + this.rand() * 6;
-        if (!this.reducedMotion) {
+        if (!this.reducedMotion && !this.showcase) {
           this.lightning = 1;
           const pts: [number, number][] = [];
           let x = 40 + this.rand() * (VIEW_W - 80);

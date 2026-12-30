@@ -35,4 +35,4 @@ export const font = {
 
 export const space = { xs: 4, sm: 8, md: 12, lg: 16, xl: 24, xxl: 32 };
 
-export const radius = { sm: 9, md: 12, lg: 16, xl: 24, pill: 999 };
+export const radius = { md: 12, lg: 16, card: 22, xl: 24, pill: 999 };

@@ -2,23 +2,31 @@ import { Ionicons } from '@expo/vector-icons';
 import Constants from 'expo-constants';
 import { LinearGradient } from 'expo-linear-gradient';
 import { StatusBar } from 'expo-status-bar';
-import { router } from 'expo-router';
-import { useRef, type ComponentProps, type ReactNode } from 'react';
-import { Alert, Linking, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { router, useLocalSearchParams } from 'expo-router';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { Alert, Linking, StyleSheet, View, useWindowDimensions } from 'react-native';
+import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { PRIVACY_URL, SUPPORT_EMAIL } from '@/config';
 import type { Difficulty } from '@/engine';
 import { useT } from '@/i18n';
+import { DropScene } from '@/render/SettingsArt';
 import { ThemePreview } from '@/render/ThemePreview';
-import { THEMES, isUnlocked, type SkyTheme } from '@/render/themes';
+import { THEMES, getTheme, isUnlocked, type SkyTheme } from '@/render/themes';
 import { tapFeedback } from '@/services/feedback';
-import { restorePurchases, useShop } from '@/services/purchases';
+import { useShop } from '@/services/purchases';
 import { resetProgress, updateSettings, useIsPro, useLook, useProgress, useSettings } from '@/state/store';
-import { Button, IconButton, Press, Segmented, T, Toggle } from '@/ui/components';
+import { Button, Capsule, IconButton, Segmented, T, Toggle } from '@/ui/components';
 import { leave } from '@/ui/nav';
-import { color, font, radius, space } from '@/ui/tokens';
+import { Option, RING } from '@/ui/Option';
+import { CARD, Page } from '@/ui/Page';
+import { LinkRow, Row } from '@/ui/Rows';
+import { color, font, space } from '@/ui/tokens';
+import { useRestore } from '@/ui/useRestore';
 
-type IconName = ComponentProps<typeof Ionicons>['name'];
+const SKY_H = 62;
+const SKY_R = 14;
+const SAVE = 54; // altta duran düğme
 
 export default function SettingsScreen() {
   const t = useT();
@@ -26,10 +34,21 @@ export default function SettingsScreen() {
   const p = useProgress();
   const pro = useIsPro();
   const insets = useSafeAreaInsets();
+  const { width, height, fontScale } = useWindowDimensions();
   const look = useLook();
-  const active = look.theme;
   const shop = useShop();
-  const selling = shop.open;
+  const systemCalm = useReducedMotion();
+  const calm = s.reducedMotion || systemCalm;
+  const midGame = useLocalSearchParams<{ run?: string }>().run === '1'; // duraklatılmış oyundan açıldı
+
+  // Son dokunulan gökyüzü. Açık olan hemen kullanılır, kilitli olan yalnızca sahnede görünür.
+  const [picked, setPicked] = useState<string | null>(null);
+  const sky = picked ? getTheme(picked) : look.theme;
+  const isOpen = (th: SkyTheme) => pro || isUnlocked(th, p.bestFloors);
+  const pick = (th: SkyTheme) => {
+    setPicked(th.key);
+    if (isOpen(th)) updateSettings({ theme: th.key });
+  };
 
   // ayarlar anında uygulanır; X ile çıkarken ekrana girildiği hale dönülebilsin
   const initial = useRef(s);
@@ -45,7 +64,7 @@ export default function SettingsScreen() {
       return;
     }
     Alert.alert(t('unsavedTitle'), t('unsavedBody'), [
-      { text: t('cancel'), style: 'cancel' },
+      { text: t('stay'), style: 'cancel' },
       {
         text: t('discard'),
         style: 'destructive',
@@ -54,7 +73,7 @@ export default function SettingsScreen() {
           leave();
         },
       },
-      { text: t('save'), onPress: () => leave() },
+      { text: t('saveAndExit'), onPress: () => leave() },
     ]);
   };
 
@@ -64,498 +83,233 @@ export default function SettingsScreen() {
       { text: t('confirm'), style: 'destructive', onPress: resetProgress },
     ]);
 
-  const restore = async () => {
-    const r = await restorePurchases();
-    Alert.alert(t('restore'), r.ok ? (r.restored ? t('thanks') : t('restoredNone')) : t('purchaseUnavailable'));
-  };
+  const restore = useRestore();
 
   const open = (url: string) => Linking.openURL(url).catch(() => Alert.alert(t('linkFailed'), url));
 
-  const diffs: { key: Difficulty; icon: IconName }[] = [
-    { key: 'easy', icon: 'leaf-outline' },
-    { key: 'normal', icon: 'speedometer-outline' },
-    { key: 'hard', icon: 'flame-outline' },
-  ];
+  const cardW = width - space.lg * 2;
+  const tileW = Math.floor((cardW - space.lg * 2 + RING * 2) / THEMES.length) - RING * 2;
+  const skyName = (th: SkyTheme) => t(`theme.${th.key}` as 'theme.dusk');
+  const opens = (th: SkyTheme) =>
+    p.bestFloors > 0
+      ? t('opensAtBest', { n: th.unlockFloors, best: p.bestFloors })
+      : t('opensAt', { n: th.unlockFloors });
+  // kilitli gökyüzünün koşulu altında açılır, kapanırken de o yazıyla kapanır
+  const shut = !isOpen(sky);
+  const told = useRef(sky);
+  if (shut) told.current = sky;
+  const saveBottom = Math.max(insets.bottom, space.lg);
 
   return (
-    <View style={[styles.root, { paddingTop: insets.top }]}>
+    <Page
+      title={t('settings')}
+      right={<IconButton icon="close" label={t('back')} size={38} onPress={close} />}
+      bottom={SAVE + saveBottom + space.md}
+      edge={false}
+      footer={
+        <View style={styles.footer} pointerEvents="box-none">
+          <LinearGradient colors={['rgba(242,242,247,0)', color.bg]} style={{ height: 22 }} pointerEvents="none" />
+          <View style={[styles.save, { paddingBottom: saveBottom }]}>
+            <Button title={t('saveAndExit')} onPress={saveAndExit} />
+          </View>
+        </View>
+      }
+    >
       <StatusBar style="dark" />
-      <View style={styles.header}>
-        <T v="title">{t('settings')}</T>
-        <IconButton icon="close" label={t('back')} size={38} onPress={close} />
-      </View>
-
-      <ScrollView
-        contentContainerStyle={{ paddingTop: space.sm, paddingBottom: insets.bottom + space.xxl, gap: space.xl }}
-        showsVerticalScrollIndicator={false}
-      >
-        {(shop.plans.length > 0 || pro) && (
-          <View style={styles.pad}>
-            <Press label={t('pro')} onPress={() => router.push('/pro')} style={styles.proCard}>
-              <LinearGradient
-                colors={['#FFF6DE', '#FFE9B3']}
-                start={{ x: 0, y: 0 }}
-                end={{ x: 1, y: 1 }}
-                style={StyleSheet.absoluteFill}
-              />
-              <View style={styles.gem}>
-                <Ionicons name="diamond" size={18} color={color.goldInk} />
-              </View>
-              <View style={{ flex: 1 }}>
-                <T v="heading">{t('pro')}</T>
-                <T v="caption" muted>
-                  {pro ? t('proActive') : t('proBanner')}
-                </T>
-              </View>
-              <Ionicons
-                name={pro ? 'checkmark-circle' : 'chevron-forward'}
-                size={20}
-                color={pro ? '#B27700' : color.textMuted}
-              />
-            </Press>
-          </View>
-        )}
-
-        <Section title={t('theme')} hint={t(`theme.${active.key}` as 'theme.dusk')}>
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={{ paddingHorizontal: space.lg, gap: space.md }}
-          >
-            {THEMES.map((th) => (
-              <ThemeCard
+      {/* resmi değiştiren her ayar resimle aynı kartta */}
+      <View style={styles.card}>
+        <DropScene
+          theme={sky}
+          skin={look.skin}
+          crane={look.crane}
+          difficulty={s.difficulty}
+          guide={s.guide}
+          width={cardW}
+          height={Math.round(Math.max(150, Math.min(190, height * 0.2)))}
+          calm={calm}
+        />
+        <View style={styles.skies}>
+          {THEMES.map((th) => {
+            const free = isOpen(th);
+            return (
+              <Option
                 key={th.key}
-                theme={th}
-                selected={active.key === th.key}
-                bestFloors={p.bestFloors}
-                pro={pro}
-                skin={look.skin}
-                label={t(`theme.${th.key}` as 'theme.dusk')}
-                lockLabel={t('floorsLeft', { n: Math.max(0, th.unlockFloors - p.bestFloors) })}
-                selectedLabel={t('selected')}
-                openLabel={t('tapToUse')}
-                onPress={() => updateSettings({ theme: th.key })}
-              />
-            ))}
-          </ScrollView>
-        </Section>
+                width={tileW}
+                height={SKY_H}
+                round={SKY_R}
+                on={sky.key === th.key}
+                used={look.theme.key === th.key}
+                locked={!free}
+                label={free ? skyName(th) : `${skyName(th)}, ${opens(th)}`}
+                onPress={() => pick(th)}
+                art={<ThemePreview theme={th} width={tileW} height={SKY_H} floors={0} />}
+              >
+                <T
+                  v="caption"
+                  numberOfLines={1}
+                  adjustsFontSizeToFit
+                  minimumFontScale={0.8}
+                  style={{ fontWeight: font.semibold }}
+                >
+                  {skyName(th)}
+                </T>
+                {!free && (
+                  <T v="caption" muted numberOfLines={1}>
+                    {t.floors(th.unlockFloors)}
+                  </T>
+                )}
+              </Option>
+            );
+          })}
+        </View>
+        <Slide open={shut} height={fontScale > 1.1 ? 74 : 56} calm={calm}>
+          <T v="caption" muted style={{ flex: 1, lineHeight: 18 }}>
+            {opens(told.current)}
+          </T>
+          {shop.plans.length > 0 && (
+            <Capsule title={t('seePlans')} icon="diamond" gold onPress={() => router.push('/pro')} />
+          )}
+        </Slide>
+        <View style={styles.rule} />
+        <View style={styles.block}>
+          <Segmented<Difficulty>
+            label={t('difficulty')}
+            value={s.difficulty}
+            onChange={(difficulty) => updateSettings({ difficulty })}
+            options={[
+              { key: 'easy', label: t('easy') },
+              { key: 'normal', label: t('normal') },
+              { key: 'hard', label: t('hard') },
+            ]}
+          />
+          <T v="caption" muted style={{ lineHeight: 18 }}>
+            {t(`${s.difficulty}Desc` as 'easyDesc')} {t(midGame ? 'levelNext' : 'levelNote')}
+          </T>
+        </View>
+        <View style={styles.rule} />
+        <Row label={t('aimGuide')} sub={t('aimGuideHint')} last>
+          <Toggle label={t('aimGuide')} value={s.guide} onChange={(guide) => updateSettings({ guide })} />
+        </Row>
+      </View>
 
-        <Section title={t('difficulty')}>
-          <View style={styles.pad}>
-            <View style={styles.diffs}>
-              {diffs.map((d) => {
-                const on = s.difficulty === d.key;
-                return (
-                  <Pressable
-                    key={d.key}
-                    accessibilityRole="radio"
-                    accessibilityState={{ selected: on }}
-                    accessibilityLabel={t(d.key)}
-                    onPress={() => {
-                      if (on) return;
-                      tapFeedback();
-                      updateSettings({ difficulty: d.key });
-                    }}
-                    style={[styles.diff, on && { borderColor: active.accent, backgroundColor: color.surface }]}
-                  >
-                    <View style={[styles.diffIcon, on && { backgroundColor: active.accent }]}>
-                      <Ionicons name={d.icon} size={18} color={on ? color.accentInk : color.textMuted} />
-                    </View>
-                    <T v="heading" style={{ fontSize: 15 }}>
-                      {t(d.key)}
-                    </T>
-                    <T v="caption" faint style={{ lineHeight: 16 }}>
-                      {t(`${d.key}Desc` as 'easyDesc')}
-                    </T>
-                  </Pressable>
-                );
-              })}
-            </View>
-            <View style={[styles.group, { marginTop: space.sm }]}>
-              <Row icon="locate" tint="#FF9500" label={t('aimGuide')} sub={t('aimGuideHint')} last>
-                <Toggle label={t('aimGuide')} value={s.guide} onChange={(guide) => updateSettings({ guide })} />
-              </Row>
-            </View>
-          </View>
-        </Section>
+      <View style={styles.card}>
+        <Row label={t('sound')}>
+          <Toggle label={t('sound')} value={s.sound} onChange={(sound) => updateSettings({ sound })} />
+        </Row>
+        <Row label={t('music')}>
+          <Toggle label={t('music')} value={s.music} onChange={(music) => updateSettings({ music })} />
+        </Row>
+        <Row label={t('haptics')}>
+          <Toggle label={t('haptics')} value={s.haptics} onChange={(haptics) => updateSettings({ haptics })} />
+        </Row>
+        <Row label={t('reducedMotion')} sub={t(systemCalm ? 'systemCalm' : 'reducedMotionHint')} last>
+          <Toggle
+            label={t('reducedMotion')}
+            disabled={systemCalm}
+            value={calm}
+            onChange={(reducedMotion) => updateSettings({ reducedMotion })}
+          />
+        </Row>
+      </View>
 
-        <Section title={t('feel')}>
-          <View style={styles.pad}>
-            <View style={styles.group}>
-              <Row icon="volume-high" tint="#FF2D55" label={t('sound')}>
-                <Toggle label={t('sound')} value={s.sound} onChange={(sound) => updateSettings({ sound })} />
-              </Row>
-              <Row icon="musical-notes" tint="#FF3B30" label={t('music')}>
-                <Toggle label={t('music')} value={s.music} onChange={(music) => updateSettings({ music })} />
-              </Row>
-              <Row icon="pulse" tint="#0071E3" label={t('haptics')}>
-                <Toggle label={t('haptics')} value={s.haptics} onChange={(haptics) => updateSettings({ haptics })} />
-              </Row>
-              <Row icon="eye" tint="#34C759" label={t('reducedMotion')} sub={t('reducedMotionHint')} last>
-                <Toggle
-                  label={t('reducedMotion')}
-                  value={s.reducedMotion}
-                  onChange={(reducedMotion) => updateSettings({ reducedMotion })}
-                />
-              </Row>
-            </View>
-          </View>
-        </Section>
+      <View style={[styles.card, styles.lang]}>
+        <T v="body">{t('language')}</T>
+        <View style={{ flexBasis: 256, flexShrink: 1 }}>
+          <Segmented<'sys' | 'tr' | 'en'>
+            label={t('language')}
+            value={s.lang ?? 'sys'}
+            onChange={(k) => updateSettings({ lang: k === 'sys' ? null : k })}
+            options={[
+              { key: 'sys', label: t('system') },
+              { key: 'tr', label: 'Türkçe' },
+              { key: 'en', label: 'English' },
+            ]}
+          />
+        </View>
+      </View>
 
-        <Section title={t('language')}>
-          <View style={styles.pad}>
-            <Segmented<'sys' | 'tr' | 'en'>
-              value={s.lang ?? 'sys'}
-              onChange={(k) => updateSettings({ lang: k === 'sys' ? null : k })}
-              options={[
-                { key: 'sys', label: t('system') },
-                { key: 'tr', label: 'Türkçe' },
-                { key: 'en', label: 'English' },
-              ]}
+      {(shop.open || pro) && (
+        <View style={styles.card}>
+          {(shop.plans.length > 0 || pro) && (
+            <LinkRow
+              art={<Ionicons name="diamond" size={20} color={color.goldIcon} />}
+              label={t('pro')}
+              sub={pro ? t('proActive') : t('proBanner')}
+              onPress={() => router.push('/pro')}
+              last={!shop.open}
             />
-          </View>
-        </Section>
-
-        <Section title={t('privacy')}>
-          <View style={styles.pad}>
-            <View style={styles.privacy}>
-              <View style={[styles.tile, { backgroundColor: '#EAF7ED' }]}>
-                <Ionicons name="shield-checkmark" size={18} color={color.success} />
-              </View>
-              <T v="body" muted style={{ flex: 1, fontSize: 14, lineHeight: 20 }}>
-                {t('privacyText')}
-              </T>
-            </View>
-            <View style={[styles.group, { marginTop: space.sm }]}>
-              <LinkRow
-                icon="document-text"
-                tint="#0071E3"
-                label={t('privacyPolicy')}
-                onPress={() => open(PRIVACY_URL)}
-              />
-              <LinkRow
-                icon="mail"
-                tint="#34C759"
-                label={t('support')}
-                onPress={() => open(`mailto:${SUPPORT_EMAIL}`)}
-                last
-              />
-            </View>
-          </View>
-        </Section>
-
-        <View style={[styles.pad, { gap: space.sm }]}>
-          {selling && (
-            <Press label={t('restore')} onPress={restore} style={styles.restore}>
-              <Ionicons name="refresh" size={18} color={color.textMuted} />
-              <T v="heading" style={{ fontSize: 15, color: color.textMuted }}>
-                {t('restore')}
-              </T>
-            </Press>
           )}
-          <Press label={t('resetStats')} onPress={confirmReset} style={styles.danger}>
-            <Ionicons name="refresh-circle-outline" size={20} color={color.danger} />
-            <T v="heading" style={{ color: color.danger, fontSize: 15 }}>
-              {t('resetStats')}
-            </T>
-          </Press>
+          {shop.open && <LinkRow label={t('restore')} action onPress={restore} last />}
         </View>
+      )}
 
-        <View style={{ alignItems: 'center', gap: 2 }}>
-          <T v="heading" style={{ fontWeight: font.black, letterSpacing: -0.3 }}>
-            {Constants.expoConfig?.name}
-          </T>
-          <T v="caption" faint>
-            {t('version')} {Constants.expoConfig?.version}
-          </T>
+      <View style={{ gap: space.sm }}>
+        <View style={styles.card}>
+          <LinkRow label={t('privacyPolicy')} onPress={() => open(PRIVACY_URL)} />
+          <LinkRow label={t('support')} onPress={() => open(`mailto:${SUPPORT_EMAIL}`)} />
+          <LinkRow label={t('resetStats')} action ink={color.danger} onPress={confirmReset} last />
         </View>
-        <View style={styles.pad}>
-          <Button title={t('saveAndExit')} icon="checkmark" onPress={saveAndExit} />
-        </View>
-      </ScrollView>
-    </View>
-  );
-}
-
-function LinkRow({
-  icon,
-  tint,
-  label,
-  onPress,
-  last,
-}: {
-  icon: IconName;
-  tint: string;
-  label: string;
-  onPress: () => void;
-  last?: boolean;
-}) {
-  return (
-    <Pressable
-      accessibilityRole="link"
-      accessibilityLabel={label}
-      onPress={() => {
-        tapFeedback();
-        onPress();
-      }}
-      style={({ pressed }) => pressed && { backgroundColor: color.surface }}
-    >
-      <Row icon={icon} tint={tint} label={label} last={last}>
-        <Ionicons name="chevron-forward" size={18} color={color.textMuted} />
-      </Row>
-    </Pressable>
-  );
-}
-
-function ThemeCard({
-  theme,
-  selected,
-  bestFloors,
-  pro,
-  skin,
-  label,
-  lockLabel,
-  selectedLabel,
-  openLabel,
-  onPress,
-}: {
-  theme: SkyTheme;
-  selected: boolean;
-  bestFloors: number;
-  pro: boolean;
-  skin: string;
-  label: string;
-  lockLabel: string;
-  selectedLabel: string;
-  openLabel: string;
-  onPress: () => void;
-}) {
-  const open = pro || isUnlocked(theme, bestFloors);
-  const progress = theme.unlockFloors ? Math.min(1, bestFloors / theme.unlockFloors) : 1;
-  return (
-    <Press
-      label={label}
-      disabled={!open}
-      selected={selected}
-      onPress={onPress}
-      style={[styles.themeCard, selected && { borderColor: theme.accent }]}
-    >
-      <View style={styles.preview}>
-        <ThemePreview theme={theme} width={128} height={150} skin={skin} />
-        {!open && (
-          <View style={styles.lock}>
-            <View style={styles.lockBadge}>
-              <Ionicons name="lock-closed" size={14} color={color.text} />
-            </View>
-          </View>
-        )}
-        {selected && (
-          <View style={[styles.check, { backgroundColor: theme.accent }]}>
-            <Ionicons name="checkmark" size={14} color={color.accentInk} />
-          </View>
-        )}
-      </View>
-      <View style={{ paddingHorizontal: 10, paddingTop: 8, gap: 6 }}>
-        <T v="caption" numberOfLines={1} style={{ fontWeight: selected ? font.bold : font.semibold, fontSize: 13 }}>
-          {label}
+        <T v="caption" muted style={{ paddingHorizontal: space.xxl, lineHeight: 18 }}>
+          {t('privacyText')}
         </T>
-        {open ? (
-          <T v="caption" numberOfLines={1} style={{ fontSize: 11, color: selected ? theme.accent : color.textFaint }}>
-            {selected ? selectedLabel : openLabel}
-          </T>
-        ) : (
-          <>
-            <View style={styles.track}>
-              <View style={[styles.fill, { width: `${progress * 100}%`, backgroundColor: theme.accent }]} />
-            </View>
-            <T v="caption" faint numberOfLines={1} style={{ fontSize: 11 }}>
-              {lockLabel}
-            </T>
-          </>
-        )}
       </View>
-    </Press>
+
+      <T v="caption" muted style={{ textAlign: 'center' }}>
+        {Constants.expoConfig?.name} {Constants.expoConfig?.version}
+      </T>
+    </Page>
   );
 }
 
-function Section({ title, hint, children }: { title: string; hint?: string; children: ReactNode }) {
-  return (
-    <View style={{ gap: space.md }}>
-      <View style={[styles.pad, styles.sectionHead]}>
-        <T v="label" faint>
-          {title}
-        </T>
-        {hint && (
-          <T v="caption" muted>
-            {hint}
-          </T>
-        )}
-      </View>
-      {children}
-    </View>
-  );
-}
-
-function Row({
-  icon,
-  tint,
-  label,
-  sub,
+// kartın içinde yumuşakça açılıp kapanan satır
+function Slide({
+  open,
+  height,
+  calm,
   children,
-  last,
 }: {
-  icon: IconName;
-  tint: string;
-  label: string;
-  sub?: string;
+  open: boolean;
+  height: number;
+  calm: boolean;
   children: ReactNode;
-  last?: boolean;
 }) {
+  const h = useSharedValue(open ? height : 0);
+  useEffect(() => {
+    const to = open ? height : 0;
+    h.value = calm ? to : withTiming(to, { duration: 180 });
+  }, [open, height, calm, h]);
+  const style = useAnimatedStyle(() => ({ height: h.value }));
   return (
-    <View style={styles.row}>
-      <View style={[styles.tile, { backgroundColor: tint }]}>
-        <Ionicons name={icon} size={17} color="#FFFFFF" />
-      </View>
-      <View style={[styles.rowBody, !last && styles.rowBorder]}>
-        <View style={{ flex: 1 }}>
-          <T v="body" style={{ fontSize: 15 }}>
-            {label}
-          </T>
-          {sub && (
-            <T v="caption" faint>
-              {sub}
-            </T>
-          )}
-        </View>
-        {children}
-      </View>
-    </View>
+    <Animated.View
+      style={[{ overflow: 'hidden' }, style]}
+      accessibilityElementsHidden={!open}
+      importantForAccessibility={open ? 'auto' : 'no-hide-descendants'}
+    >
+      <View style={[styles.slide, { height }]}>{children}</View>
+    </Animated.View>
   );
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: color.bg },
-  header: {
+  card: CARD,
+  rule: { height: StyleSheet.hairlineWidth, marginLeft: space.lg, backgroundColor: color.borderStrong },
+  skies: { flexDirection: 'row', paddingTop: 10, paddingBottom: space.md, paddingHorizontal: space.lg - RING },
+  block: { padding: space.lg, paddingBottom: space.md, gap: 10 },
+  slide: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.md,
+    paddingHorizontal: space.lg,
+    paddingBottom: space.md,
+  },
+  lang: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: space.lg,
-    paddingTop: space.md,
-    paddingBottom: space.md,
+    gap: space.lg,
+    padding: space.sm,
+    paddingLeft: space.lg,
   },
-  pad: { paddingHorizontal: space.lg },
-  sectionHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' },
-  themeCard: {
-    width: 132,
-    paddingBottom: 12,
-    borderRadius: radius.lg,
-    borderWidth: 2,
-    borderColor: 'transparent',
-    backgroundColor: color.surface,
-    overflow: 'hidden',
-  },
-  preview: { width: 128, height: 150, borderRadius: radius.md, overflow: 'hidden' },
-  lock: {
-    ...StyleSheet.absoluteFill,
-    backgroundColor: 'rgba(242,242,247,0.55)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  lockBadge: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: color.surface,
-  },
-  check: {
-    position: 'absolute',
-    top: 8,
-    right: 8,
-    width: 22,
-    height: 22,
-    borderRadius: 11,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  track: { height: 3, borderRadius: 2, backgroundColor: color.track, overflow: 'hidden' },
-  fill: { height: '100%', borderRadius: 2 },
-  diffs: { flexDirection: 'row', gap: space.sm },
-  diff: {
-    flex: 1,
-    padding: space.md,
-    gap: 4,
-    borderRadius: radius.lg,
-    borderWidth: 1.5,
-    borderColor: color.surface,
-    backgroundColor: color.surface,
-    minHeight: 128,
-  },
-  diffIcon: {
-    width: 32,
-    height: 32,
-    borderRadius: 10,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: color.surfaceStrong,
-    marginBottom: 6,
-  },
-  group: { borderRadius: radius.lg, overflow: 'hidden', backgroundColor: color.surface },
-  row: { flexDirection: 'row', alignItems: 'center', paddingLeft: space.md, gap: space.md },
-  rowBody: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: space.md,
-    paddingRight: space.md,
-    minHeight: 58,
-    paddingVertical: 8,
-  },
-  rowBorder: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: color.border },
-  tile: { width: 32, height: 32, borderRadius: 9, alignItems: 'center', justifyContent: 'center' },
-  privacy: {
-    flexDirection: 'row',
-    gap: space.md,
-    alignItems: 'flex-start',
-    padding: space.lg,
-    borderRadius: radius.lg,
-    backgroundColor: color.surface,
-  },
-  proCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: space.md,
-    padding: space.lg,
-    borderRadius: radius.lg,
-    overflow: 'hidden',
-    borderWidth: 1,
-    borderColor: '#F0D48A',
-  },
-  gem: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: color.gold,
-  },
-  restore: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: space.sm,
-    height: 52,
-    borderRadius: radius.lg,
-    backgroundColor: color.surface,
-  },
-  danger: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: space.sm,
-    height: 52,
-    borderRadius: radius.lg,
-    backgroundColor: color.surface,
-  },
+  footer: { position: 'absolute', left: 0, right: 0, bottom: 0 },
+  save: { paddingHorizontal: space.lg, backgroundColor: color.bg },
 });

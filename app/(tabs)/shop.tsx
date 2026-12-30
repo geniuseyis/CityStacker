@@ -1,24 +1,22 @@
 import { Ionicons } from '@expo/vector-icons';
-import { LinearGradient } from 'expo-linear-gradient';
 import { router, usePathname } from 'expo-router';
-import { useRef, useState, type ComponentProps, type ReactNode } from 'react';
+import { useRef, useState, type ComponentProps } from 'react';
 import {
   ActivityIndicator,
   Alert,
-  Pressable,
   ScrollView,
   StyleSheet,
   View,
   useWindowDimensions,
+  type GestureResponderEvent,
   type ScrollViewInstance,
 } from 'react-native';
-import Animated, { ZoomIn, useReducedMotion } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useT } from '@/i18n';
-import { ProArt, StyleScene, StyleShelf, StyleTile } from '@/render/ShopArt';
+import { CraneShelf, PLACE_MS, ProArt, StyleScene, StyleShelf, StyleTile } from '@/render/ShopArt';
 import { adsAvailable, rewardedReady, showRewarded } from '@/services/ads';
-import { rewardFeedback, tapFeedback } from '@/services/feedback';
-import { buy, restorePurchases, useShop } from '@/services/purchases';
+import { dropFeedback, rewardFeedback } from '@/services/feedback';
+import { buy, useShop } from '@/services/purchases';
 import { CRANES, SKINS, offerFor, skinByKey, type CraneColor, type Skin } from '@/state/cosmetics';
 import { STARTER_ID, STARTER_TOKENS } from '@/state/receipts';
 import {
@@ -26,19 +24,25 @@ import {
   PRO_GIFT,
   adTokensLeft,
   buyCosmetic,
+  earnToday,
   grantAdTokens,
   owns,
   updateSettings,
   useIsPro,
   useLook,
   useProgress,
-  useSettings,
 } from '@/state/store';
-import { Coin, IconButton, Press, T } from '@/ui/components';
+import { Balance, touchPoint, useCoinFlight } from '@/ui/Balance';
+import { Capsule, Coin, IconButton, Press, T } from '@/ui/components';
 import { FocusBar } from '@/ui/FocusBar';
 import { useBarSpace } from '@/ui/GlassTabBar';
 import { leave } from '@/ui/nav';
+import { Option, RING } from '@/ui/Option';
+import { CARD, Page } from '@/ui/Page';
+import { LinkRow } from '@/ui/Rows';
 import { color, font, radius, space } from '@/ui/tokens';
+import { useCalm } from '@/ui/useCalm';
+import { useRestore } from '@/ui/useRestore';
 
 type IconName = ComponentProps<typeof Ionicons>['name'];
 type Item = Skin | CraneColor;
@@ -46,31 +50,27 @@ type Item = Skin | CraneColor;
 const isCrane = (x: Item): x is CraneColor => 'color' in x;
 const wear = (x: Item) => updateSettings(isCrane(x) ? { crane: x.key } : { skin: x.key });
 
-const TILE_W = 88;
-const TILE_H = 96;
+const TILE = 86;
 const TILE_R = 16;
-const TILE_GAP = 6;
-const RING = 5; // seçim halkası ve içindeki boşluk
-const PRO_ART = 132;
+const CRANE_R = 14;
+const GAP = 2; // komşu halkaların arası
 
 export default function Shop() {
   const t = useT();
   const insets = useSafeAreaInsets();
-  const { width, height } = useWindowDimensions();
+  const { width, height, fontScale } = useWindowDimensions();
   const modal = usePathname() === '/store'; // oyun içinden açılan pencere
   const barSpace = useBarSpace();
-  const bottom = modal ? insets.bottom + space.xl : barSpace;
   const p = useProgress();
   const pro = useIsPro();
   const look = useLook();
   const { theme } = look;
-  const systemCalm = useReducedMotion();
-  const calm = useSettings().reducedMotion || systemCalm;
+  const calm = useCalm();
+  const { dock, fly, layer } = useCoinFlight();
   const shop = useShop();
   const scroll = useRef<ScrollViewInstance>(null);
   const packsY = useRef(0);
   const [busy, setBusy] = useState<string | null>(null);
-  const [toast, setToast] = useState<string | null>(null);
   const adsLeft = adTokensLeft(p);
   const cardW = width - space.lg * 2;
 
@@ -85,6 +85,7 @@ export default function Shop() {
 
   // Son dokunulan ürün. Sahip olunan hemen giyilir, olunmayan yalnızca sahnede denenir.
   const [pickedId, setPickedId] = useState<string | null>(null);
+  const [placedId, setPlacedId] = useState<string | null>(null); // az önce alınan
   const item: Item = [...skins, ...CRANES].find((x) => x.id === pickedId) ?? skinByKey(look.skin);
   const inUse = isCrane(item) ? look.crane.key === item.key : look.skin === item.key;
   const offer = offerFor(item, owns(p, item), inUse, p.tokens);
@@ -92,31 +93,37 @@ export default function Shop() {
   const crane = isCrane(item) ? item : look.crane;
 
   const skinName = (sk: Skin) => t(`skin.${sk.key}` as 'skin.classic');
-  const craneName = (cr: CraneColor) => {
-    const name = t(`crane.${cr.key}` as 'crane.red');
-    return cr.color ? t('craneNamed', { name }) : name;
-  };
+  const craneName = (cr: CraneColor) => t('craneNamed', { name: t(`crane.${cr.key}` as 'crane.red') });
 
   const pick = (x: Item) => {
     setPickedId(x.id);
+    setPlacedId(null);
     if (owns(p, x)) wear(x);
   };
 
-  const flash = (msg: string) => {
-    setToast(msg);
-    setTimeout(() => setToast(null), 1700);
+  // Alınan parça giyilir ve vinç onu yere bırakır; ödül sesi kat yere değince gelir.
+  const place = (x: Item) => {
+    wear(x);
+    setPickedId(x.id);
+    setPlacedId(x.id);
+    if (calm) {
+      rewardFeedback();
+      return;
+    }
+    dropFeedback();
+    setTimeout(rewardFeedback, PLACE_MS);
   };
 
-  const purchase = async (id: string, tokens: number) => {
+  const purchase = async (id: string, tokens: number, e: GestureResponderEvent) => {
     if (busy) return;
     setBusy(id);
     const r = await buy(id);
     setBusy(null);
     if (r.ok) {
-      rewardFeedback();
-      flash(t('tokensAdded', { n: tokens }));
+      fly(tokens, touchPoint(e));
       // paketteki stil denenirken alındıysa kulede kalsın
-      if (id === STARTER_ID && 'starter' in item.unlock) wear(item);
+      if (id === STARTER_ID && 'starter' in item.unlock) place(item);
+      else rewardFeedback();
     } else if (r.reason !== 'cancelled') {
       Alert.alert(
         t('dockShop'),
@@ -132,9 +139,7 @@ export default function Shop() {
   };
 
   const spend = () => {
-    if (!buyCosmetic(item)) return;
-    wear(item);
-    rewardFeedback();
+    if (buyCosmetic(item)) place(item);
   };
 
   const findTokens = () => {
@@ -142,7 +147,7 @@ export default function Shop() {
     else router.push('/daily');
   };
 
-  const watchAd = async () => {
+  const watchAd = async (e: GestureResponderEvent) => {
     if (busy || adsLeft <= 0) return;
     if (!rewardedReady()) {
       Alert.alert(t('freeTokens'), t('adNotReady'));
@@ -151,46 +156,52 @@ export default function Shop() {
     setBusy('ad');
     const ok = await showRewarded();
     setBusy(null);
-    if (ok) {
-      const n = grantAdTokens();
-      if (n) flash(t('tokensAdded', { n }));
+    const n = ok ? grantAdTokens() : 0;
+    if (n) {
+      rewardFeedback();
+      fly(n, touchPoint(e));
     }
   };
 
-  const restore = async () => {
-    const r = await restorePurchases();
-    Alert.alert(t('restore'), r.ok ? (r.restored ? t('thanks') : t('restoredNone')) : t('purchaseUnavailable'));
-  };
+  const restore = useRestore();
 
   const price = 'tokens' in item.unlock ? item.unlock.tokens : 0;
+  // stilin neye benzediği; renk değiştiren standart vinç de aynı cümleyle anlatılır
+  const looks = !isCrane(item) ? t(`note.${item.key}` as 'note.classic') : item.color ? null : t('note.classic');
   const status = {
-    inUse: t('inUse'),
-    use: t('tapToUse'),
-    buy: t('previewing'),
-    short: t('notEnough', { n: price - p.tokens }),
+    inUse: pickedId ? (looks ?? t('inUse')) : t('tryHint'),
+    use: looks ?? t('owned'),
+    buy: looks ?? t('previewing'),
+    short: t('priceShort', { price, n: price - p.tokens }),
     pro: t('withPro'),
     starter: t('inStarter'),
   }[offer];
 
+  const starterBuy = (
+    <Capsule
+      title={shop.price(STARTER_ID)}
+      label={`${t('starterTitle')}, ${shop.price(STARTER_ID)}`}
+      tint={color.accent}
+      busy={busy === STARTER_ID}
+      onPress={(e) => purchase(STARTER_ID, STARTER_TOKENS, e)}
+    />
+  );
   const action = {
-    inUse: <Ionicons name="checkmark-circle" size={28} color={theme.accent} />,
-    use: <Capsule title={t('use')} tint={theme.accent} onPress={() => wear(item)} />,
-    buy: <Capsule title={t('buyFor', { n: price })} tint={theme.accent} onPress={spend} />,
+    inUse: <Ionicons name="checkmark-circle" size={30} color={color.accent} accessibilityLabel={t('inUse')} />,
+    use: <Capsule title={t('use')} tint={color.accent} onPress={() => wear(item)} />,
+    buy: <Capsule title={t('buyFor', { n: price })} tint={color.accent} onPress={spend} />,
     short: <Capsule title={t(shop.packs.length > 0 ? 'getTokens' : 'earnTokens')} onPress={findTokens} />,
-    pro: <Capsule title={t('proCta')} icon="diamond" gold onPress={() => router.push('/pro')} />,
-    starter: (
-      <Capsule
-        title={shop.price(STARTER_ID)}
-        label={`${t('starterTitle')}, ${shop.price(STARTER_ID)}`}
-        tint={theme.accent}
-        busy={busy === STARTER_ID}
-        onPress={() => purchase(STARTER_ID, STARTER_TOKENS)}
-      />
-    ),
+    pro: <Capsule title={t('seePlans')} icon="diamond" gold onPress={() => router.push('/pro')} />,
+    starter: starterBuy,
   }[offer];
+
+  const earn = earnToday(p);
+  const craneW = Math.floor((cardW - space.lg * 2 + RING * 2) / CRANES.length) - RING * 2;
+  const craneH = Math.round(craneW * 0.8);
 
   const lead = shop.plans.find((x) => x.plan === 'monthly') ?? shop.plans[0];
   const leadPrice = lead && shop.price(lead.id) + (lead.plan === 'lifetime' ? '' : t(`unit.${lead.plan}`));
+  const allPlans = ['yearly', 'lifetime'].every((k) => shop.plans.some((x) => x.plan === k));
   const perks: { icon: IconName; text: string }[] = [
     { icon: 'heart', text: t('perkFreeLife') },
     { icon: 'gift', text: t('perkWeekly', { n: PRO_GIFT }) },
@@ -199,7 +210,7 @@ export default function Shop() {
   ];
 
   const packs = shop.packs.length > 0 && (
-    <View key="packs" style={styles.section} onLayout={(e) => (packsY.current = e.nativeEvent.layout.y)}>
+    <View key="packs" style={styles.packs} onLayout={(e) => (packsY.current = e.nativeEvent.layout.y)}>
       <View style={{ paddingHorizontal: space.lg, gap: space.xs }}>
         <T v="heading" accessibilityRole="header">
           {t('shopTitle')}
@@ -213,7 +224,7 @@ export default function Shop() {
           <Press
             key={pack.id}
             label={`${pack.tokens} ${t('tokens')}, ${shop.price(pack.id)}`}
-            onPress={() => purchase(pack.id, pack.tokens)}
+            onPress={(e) => purchase(pack.id, pack.tokens, e)}
             style={styles.pack}
           >
             <CoinStack count={Math.min(4, 1 + i)} />
@@ -221,7 +232,7 @@ export default function Shop() {
             <T v="caption" faint>
               {pack.bonus ? t('bonusPct', { n: pack.bonus }) : t('tokens')}
             </T>
-            <View style={[styles.packPrice, { backgroundColor: theme.accent }]}>
+            <View style={styles.packPrice}>
               {busy === pack.id ? (
                 <ActivityIndicator color={color.accentInk} size="small" />
               ) : (
@@ -237,367 +248,258 @@ export default function Shop() {
   );
 
   return (
-    <View style={[styles.root, { paddingTop: insets.top }]}>
+    <>
       <FocusBar style="dark" />
-      <View style={styles.header}>
-        <T v="title" accessibilityRole="header" style={{ flex: 1 }}>
-          {t('dockShop')}
-        </T>
-        <View style={styles.balance} accessible accessibilityLabel={`${t('balance')}: ${p.tokens} ${t('tokens')}`}>
-          <Coin size={18} />
-          <T v="heading" style={{ fontVariant: ['tabular-nums'] }}>
-            {p.tokens.toLocaleString(t.locale)}
-          </T>
-        </View>
-        {modal && <IconButton icon="close" label={t('back')} size={38} onPress={leave} />}
-      </View>
-
-      <View style={{ flex: 1 }}>
-        <ScrollView
-          ref={scroll}
-          contentContainerStyle={{ paddingTop: space.md, paddingBottom: bottom + space.lg, gap: space.xl }}
-          showsVerticalScrollIndicator={false}
-        >
-          {/* oyunun içinden jeton için gelindi, paketler önce */}
-          {modal && packs}
-
-          <View style={{ gap: space.lg }}>
-            <View style={[styles.card, styles.inset]}>
-              <StyleScene
-                theme={theme}
-                skin={skin}
-                crane={crane}
-                width={cardW}
-                height={Math.round(Math.max(172, Math.min(232, height * 0.25)))}
-                calm={calm}
-              />
-              <View style={styles.action}>
-                <View style={{ flex: 1 }}>
-                  <T v="heading" numberOfLines={1}>
-                    {isCrane(item) ? craneName(item) : skinName(item)}
-                  </T>
-                  <T v="caption" muted numberOfLines={1}>
-                    {status}
-                  </T>
-                </View>
-                {action}
-              </View>
-            </View>
-
-            <View style={{ gap: space.sm }}>
-              <T v="heading" accessibilityRole="header" style={styles.railTitle}>
-                {t('skinsTitle')}
-              </T>
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.rail}>
-                <View style={styles.shelf} pointerEvents="none">
-                  <StyleShelf
-                    theme={theme}
-                    skins={skins.map((sk) => sk.key)}
-                    width={TILE_W}
-                    height={TILE_H}
-                    gap={RING * 2 + TILE_GAP}
-                    round={TILE_R}
-                  />
-                </View>
-                {skins.map((sk) => {
-                  const o = offerFor(sk, owns(p, sk), look.skin === sk.key, p.tokens);
-                  return (
-                    <SkinTile
-                      key={sk.id}
-                      skin={sk}
-                      name={skinName(sk)}
-                      accent={theme.accent}
-                      on={skin === sk.key}
-                      worn={o === 'inUse'}
-                      owned={o === 'inUse' || o === 'use'}
-                      onPress={() => pick(sk)}
-                    />
-                  );
-                })}
-              </ScrollView>
-            </View>
-
-            <View style={[styles.card, styles.inset, styles.cranes]}>
-              <T
-                v="heading"
-                numberOfLines={1}
-                adjustsFontSizeToFit
-                minimumFontScale={0.75}
-                style={{ flex: 1, marginRight: space.sm }}
-              >
-                {t('cranesTitle')}
-              </T>
-              {CRANES.map((cr) => {
-                const owned = owns(p, cr);
-                const cost = 'tokens' in cr.unlock ? cr.unlock.tokens : 0;
-                return (
-                  <Press
-                    key={cr.id}
-                    label={owned ? craneName(cr) : `${craneName(cr)}, ${cost} ${t('tokens')}`}
-                    selected={look.crane.key === cr.key}
-                    hitSlop={3}
-                    onPress={() => pick(cr)}
-                    style={[styles.swatchRing, crane.key === cr.key && { borderColor: theme.accent }]}
-                  >
-                    <View style={[styles.swatch, { backgroundColor: cr.color ?? theme.crane }]} />
-                    {!owned && (
-                      <View style={styles.swatchCoin}>
-                        <Coin size={13} />
-                      </View>
-                    )}
-                  </Press>
-                );
-              })}
-            </View>
-          </View>
-
-          {pro ? (
-            <LinkRow icon="diamond" title={t('pro')} sub={t('proActive')} gold onPress={() => router.push('/pro')} />
-          ) : lead ? (
-            <Press
-              label={[t('pro'), ...perks.map((x) => x.text), leadPrice, t('proCta')].join(', ')}
-              onPress={() => router.push('/pro')}
-              style={[styles.card, styles.inset]}
-            >
-              <ProArt width={cardW} height={PRO_ART} />
-              <View style={styles.proBody}>
-                <T v="heading" style={styles.proTitle}>
-                  {t('pro')}
-                </T>
-                <View style={{ gap: 10 }}>
-                  {perks.map((x) => (
-                    <Perk key={x.icon} {...x} />
-                  ))}
-                </View>
-                <View style={styles.proFoot}>
-                  <View style={{ flex: 1 }}>
-                    <T v="heading" style={{ fontVariant: ['tabular-nums'] }}>
-                      {leadPrice}
-                    </T>
-                    <T v="caption" muted>
-                      {t(lead.plan === 'lifetime' ? 'per.lifetime' : 'cancelAnytime')}
-                    </T>
-                  </View>
-                  <View style={[styles.capsule, styles.capsuleBig, { backgroundColor: color.gold }]}>
-                    <T v="heading" style={{ color: color.goldInk, fontWeight: font.bold }}>
-                      {t('proCta')}
-                    </T>
-                  </View>
-                </View>
-              </View>
-            </Press>
-          ) : null}
-
-          {shop.starter && !p.starter && (
-            <View style={[styles.card, styles.inset, styles.row]}>
-              <View style={styles.thumb}>
-                <StyleTile theme={theme} skin="copper" size={68} />
-              </View>
-              <View style={{ flex: 1, gap: 2 }}>
-                <T v="heading">{t('starterTitle')}</T>
-                <T v="caption" muted style={{ lineHeight: 17 }}>
-                  {t('starterSub', { n: STARTER_TOKENS })}
-                </T>
-              </View>
-              <Capsule
-                title={shop.price(STARTER_ID)}
-                label={`${t('starterTitle')}, ${shop.price(STARTER_ID)}`}
-                tint={theme.accent}
-                busy={busy === STARTER_ID}
-                onPress={() => purchase(STARTER_ID, STARTER_TOKENS)}
-              />
-            </View>
-          )}
-
-          {!modal && packs}
-
-          {adsAvailable() && (
-            <View style={[styles.card, styles.inset, styles.row]}>
-              <View style={styles.rowIcon}>
-                <Ionicons name="play" size={18} color={color.goldIcon} />
-              </View>
-              <View style={{ flex: 1 }}>
-                <T v="heading">{t('watchForTokens', { n: AD_TOKENS })}</T>
-                <T v="caption" muted>
-                  {adsLeft > 0 ? t('adsLeftToday', { n: adsLeft }) : t('comeBackTomorrow')}
-                </T>
-              </View>
-              <Capsule
-                title={t('freeTokens')}
-                tint={theme.accent}
-                disabled={adsLeft <= 0}
-                busy={busy === 'ad'}
-                onPress={watchAd}
-              />
-            </View>
-          )}
-
-          {!modal && (
-            <LinkRow icon="gift" title={t('earnTokens')} sub={t('earnHint')} onPress={() => router.push('/daily')} />
-          )}
-
-          {shop.open && (
-            <View style={[styles.inset, { gap: space.sm, alignItems: 'center' }]}>
-              <Press label={t('restore')} onPress={restore} hitSlop={8} style={{ padding: space.sm }}>
-                <T v="label" muted>
-                  {t('restore')}
-                </T>
-              </Press>
-              <T v="caption" faint style={{ textAlign: 'center' }}>
-                {t('storeNote')} {(shop.packs.length > 0 || shop.starter) && t('tokenNote')}
-              </T>
-            </View>
-          )}
-        </ScrollView>
-        {/* kayan içerik başlığın altında keskin kesilmesin */}
-        <LinearGradient colors={[color.bg, 'rgba(242,242,247,0)']} style={styles.fade} pointerEvents="none" />
-      </View>
-
-      {toast && (
-        <Animated.View entering={ZoomIn.springify()} style={[styles.toast, { bottom }]}>
-          <Coin size={18} />
-          <T v="heading" style={{ fontSize: 15 }}>
-            {toast}
-          </T>
-        </Animated.View>
-      )}
-    </View>
-  );
-}
-
-// tek satırlık yuvarlak düğme; tint verilmezse gri zemin üstünde koyu yazı
-function Capsule({
-  title,
-  onPress,
-  label = title,
-  tint,
-  gold,
-  icon,
-  busy,
-  disabled,
-}: {
-  title: string;
-  onPress: () => void;
-  label?: string;
-  tint?: string;
-  gold?: boolean;
-  icon?: IconName;
-  busy?: boolean;
-  disabled?: boolean;
-}) {
-  const ink = gold ? color.goldInk : tint ? color.accentInk : color.text;
-  return (
-    <Press
-      label={label}
-      onPress={onPress}
-      disabled={disabled}
-      hitSlop={6}
-      style={[styles.capsule, { backgroundColor: gold ? color.gold : (tint ?? color.surfaceStrong) }]}
-    >
-      {busy ? (
-        <ActivityIndicator color={ink} size="small" />
-      ) : (
-        <>
-          {icon && <Ionicons name={icon} size={14} color={ink} />}
-          <T v="label" numberOfLines={1} style={{ color: ink, fontSize: 15, fontWeight: font.bold }}>
-            {title}
-          </T>
-        </>
-      )}
-    </Press>
-  );
-}
-
-// resmi arkadaki ortak tuvalde (StyleShelf); burada halka, ad ve fiyat var
-function SkinTile({
-  skin,
-  name,
-  accent,
-  on,
-  worn,
-  owned,
-  onPress,
-}: {
-  skin: Skin;
-  name: string;
-  accent: string;
-  on: boolean;
-  worn: boolean;
-  owned: boolean;
-  onPress: () => void;
-}) {
-  const t = useT();
-  const u = skin.unlock;
-  let tag: ReactNode;
-  let said: string;
-  if (owned) {
-    said = t(worn ? 'inUse' : 'tapToUse');
-    tag = (
-      <T
-        v="caption"
-        numberOfLines={1}
-        style={[{ fontSize: 12, color: color.textMuted }, worn && { color: color.text, fontWeight: font.semibold }]}
+      <Page
+        title={t('dockShop')}
+        right={
+          <>
+            <Balance dock={dock} onPress={findTokens} />
+            {modal && <IconButton icon="close" label={t('back')} size={38} onPress={leave} />}
+          </>
+        }
+        bottom={modal ? insets.bottom + space.xl : barSpace}
+        scroll={scroll}
+        footer={layer}
       >
-        {said}
-      </T>
-    );
-  } else if ('tokens' in u) {
-    said = `${u.tokens} ${t('tokens')}`;
-    tag = (
+        {/* oyunun içinden jeton için gelindi, paketler önce */}
+        {modal && packs}
+
+        {/* kule ve ona giydirilecekler tek kartta */}
+        <View style={styles.card}>
+          <StyleScene
+            theme={theme}
+            skin={skin}
+            crane={crane}
+            width={cardW}
+            height={Math.round(Math.max(160, Math.min(224, height * 0.235)))}
+            calm={calm}
+            placed={placedId === item.id}
+          />
+          {/* yüksekliği sabit: seçim değişince alttaki kareler parmağın altından kaymasın */}
+          <View style={[styles.action, { height: fontScale > 1.1 ? 92 : 66 }]}>
+            <View style={{ flex: 1, gap: 2 }}>
+              <T v="heading" numberOfLines={1}>
+                {isCrane(item) ? craneName(item) : skinName(item)}
+              </T>
+              <T v="caption" muted numberOfLines={2}>
+                {status}
+              </T>
+            </View>
+            {action}
+          </View>
+          <View style={styles.rule} />
+
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.rail}>
+            <View style={styles.shelf} pointerEvents="none">
+              <StyleShelf
+                theme={theme}
+                skins={skins.map((sk) => sk.key)}
+                width={TILE}
+                height={TILE}
+                gap={RING * 2 + GAP}
+                round={TILE_R}
+              />
+            </View>
+            {skins.map((sk) => {
+              const mine = owns(p, sk);
+              return (
+                <Option
+                  key={sk.id}
+                  width={TILE}
+                  height={TILE}
+                  round={TILE_R}
+                  on={skin === sk.key}
+                  used={look.skin === sk.key}
+                  label={`${skinName(sk)}, ${mine ? t('owned') : said(sk, t)}`}
+                  onPress={() => pick(sk)}
+                >
+                  <T v="caption" numberOfLines={1} style={{ fontWeight: font.semibold }}>
+                    {skinName(sk)}
+                  </T>
+                  {!mine && <Cost item={sk} tokens={p.tokens} />}
+                </Option>
+              );
+            })}
+          </ScrollView>
+
+          <View style={[styles.rail, styles.cranes]}>
+            <View style={styles.shelf} pointerEvents="none">
+              <CraneShelf theme={theme} cranes={CRANES} width={craneW} height={craneH} gap={RING * 2} round={CRANE_R} />
+            </View>
+            {CRANES.map((cr) => {
+              const mine = owns(p, cr);
+              return (
+                <Option
+                  key={cr.id}
+                  width={craneW}
+                  height={craneH}
+                  round={CRANE_R}
+                  on={crane.key === cr.key}
+                  used={look.crane.key === cr.key}
+                  label={`${craneName(cr)}, ${mine ? t('owned') : said(cr, t)}`}
+                  onPress={() => pick(cr)}
+                >
+                  {!mine && <Cost item={cr} tokens={p.tokens} />}
+                </Option>
+              );
+            })}
+          </View>
+        </View>
+
+        {pro ? (
+          <View style={styles.card}>
+            <LinkRow
+              art={<Ionicons name="diamond" size={22} color={color.goldIcon} />}
+              label={t('pro')}
+              sub={t('proActive')}
+              onPress={() => router.push('/pro')}
+              last
+            />
+          </View>
+        ) : lead ? (
+          <Press
+            label={[t('pro'), ...perks.map((x) => x.text), leadPrice, t('seePlans')].join(', ')}
+            onPress={() => router.push('/pro')}
+            squeeze={0.98}
+            style={styles.card}
+          >
+            <ProArt width={cardW} height={124} />
+            <View style={styles.proBody}>
+              <T v="heading" style={styles.proTitle}>
+                {t('pro')}
+              </T>
+              <View style={{ gap: 10 }}>
+                {perks.map((x) => (
+                  <Perk key={x.icon} {...x} />
+                ))}
+              </View>
+              <View style={styles.proFoot}>
+                <View style={{ flex: 1, gap: 1 }}>
+                  <T v="heading" style={{ fontVariant: ['tabular-nums'] }}>
+                    {leadPrice}
+                  </T>
+                  <T v="caption" muted>
+                    {t(allPlans ? 'otherPlans' : lead.plan === 'lifetime' ? 'per.lifetime' : 'cancelAnytime')}
+                  </T>
+                </View>
+                <View style={styles.proBtn}>
+                  <T v="label" style={{ color: color.goldInk, fontSize: 15, fontWeight: font.bold }}>
+                    {t('seePlans')}
+                  </T>
+                </View>
+              </View>
+            </View>
+          </Press>
+        ) : null}
+
+        {shop.starter && !p.starter && (
+          <View style={[styles.card, styles.starter]}>
+            <View>
+              <View style={styles.thumb}>
+                <StyleTile theme={theme} skin="copper" size={72} />
+              </View>
+              <View style={styles.thumbTag}>
+                <Coin size={14} />
+                <T v="caption" maxFontSizeMultiplier={1.1} style={{ fontWeight: font.bold }}>
+                  {STARTER_TOKENS}
+                </T>
+              </View>
+            </View>
+            <View style={{ flex: 1, gap: 2 }}>
+              <T v="heading">{t('starterTitle')}</T>
+              <T v="caption" muted style={{ lineHeight: 17 }}>
+                {t('starterSub', { n: STARTER_TOKENS })}
+              </T>
+            </View>
+            {starterBuy}
+          </View>
+        )}
+
+        {!modal && packs}
+
+        {adsAvailable() && (
+          <View style={[styles.card, styles.starter]}>
+            <View style={{ flex: 1, gap: 2 }}>
+              <T v="heading">{t('watchForTokens', { n: AD_TOKENS })}</T>
+              <T v="caption" muted>
+                {adsLeft > 0 ? t('adsLeftToday', { n: adsLeft }) : t('comeBackTomorrow')}
+              </T>
+            </View>
+            <Capsule
+              title={t('collect')}
+              coins={AD_TOKENS}
+              tint={color.accent}
+              disabled={adsLeft <= 0}
+              busy={busy === 'ad'}
+              onPress={watchAd}
+            />
+          </View>
+        )}
+
+        {(!modal || shop.open) && (
+          <View style={{ gap: space.sm }}>
+            <View style={styles.card}>
+              {!modal && (
+                <LinkRow
+                  art={
+                    <View style={{ flexDirection: 'row' }}>
+                      <Coin size={24} />
+                      <View style={{ marginLeft: -12 }}>
+                        <Coin size={24} />
+                      </View>
+                    </View>
+                  }
+                  label={t('earnTokens')}
+                  sub={earn > 0 ? t('earnLeft', { n: earn }) : t('earnNone')}
+                  onPress={() => router.push('/daily')}
+                  last={!shop.open}
+                />
+              )}
+              {shop.open && <LinkRow label={t('restore')} action onPress={restore} last />}
+            </View>
+            <T v="caption" muted style={styles.note}>
+              {[t('tokenUse'), t('tokenNote'), shop.open && t('buyNote')].filter(Boolean).join(' ')}
+            </T>
+          </View>
+        )}
+      </Page>
+    </>
+  );
+}
+
+// ürünün nasıl alınacağı, VoiceOver için
+const said = ({ unlock: u }: Item, t: ReturnType<typeof useT>) =>
+  'tokens' in u ? t('nTokens', { n: u.tokens }) : t('pro' in u ? 'withPro' : 'inStarter');
+
+// seçeneğin altındaki fiyat; jeton yetmiyorsa daha sönük
+function Cost({ item: { unlock: u }, tokens }: { item: Item; tokens: number }) {
+  const t = useT();
+  if ('tokens' in u) {
+    const enough = tokens >= u.tokens;
+    return (
       <View style={styles.cost}>
         <Coin size={13} />
-        <T v="caption" style={{ fontWeight: font.semibold }}>
+        <T v="caption" muted={!enough} style={{ fontWeight: enough ? font.semibold : font.regular }}>
           {u.tokens}
         </T>
       </View>
     );
-  } else if ('pro' in u) {
-    said = t('withPro');
-    tag = (
+  }
+  if ('pro' in u) {
+    return (
       <View style={styles.cost}>
         <Ionicons name="diamond" size={11} color={color.goldIcon} />
-        <T v="caption" style={{ fontWeight: font.bold, color: color.goldText }}>
+        <T v="caption" style={{ fontWeight: font.semibold, color: color.goldText }}>
           Pro
         </T>
       </View>
     );
-  } else {
-    said = t('inStarter');
-    tag = (
-      <T v="caption" muted numberOfLines={1} style={{ fontSize: 12 }}>
-        {t('starterOnly')}
-      </T>
-    );
   }
-
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={`${name}, ${said}`}
-      accessibilityState={{ selected: worn }}
-      onPress={() => {
-        tapFeedback();
-        onPress();
-      }}
-      style={styles.tile}
-    >
-      {({ pressed }) => (
-        <>
-          <View style={[styles.tileRing, on && { borderColor: accent }]}>
-            <View style={[styles.tileArt, pressed && { backgroundColor: 'rgba(255,255,255,0.3)' }]} />
-            {worn && (
-              <View style={[styles.check, { backgroundColor: accent }]}>
-                <Ionicons name="checkmark" size={13} color={color.accentInk} />
-              </View>
-            )}
-          </View>
-          <T v="caption" numberOfLines={1} style={{ fontWeight: font.semibold, marginTop: 6 }}>
-            {name}
-          </T>
-          <View style={styles.tagLine}>{tag}</View>
-        </>
-      )}
-    </Pressable>
+    <T v="caption" muted numberOfLines={1}>
+      {t('starterOnly')}
+    </T>
   );
 }
 
@@ -609,35 +511,6 @@ function Perk({ icon, text }: { icon: IconName; text: string }) {
         {text}
       </T>
     </View>
-  );
-}
-
-function LinkRow({
-  icon,
-  title,
-  sub,
-  gold,
-  onPress,
-}: {
-  icon: IconName;
-  title: string;
-  sub: string;
-  gold?: boolean;
-  onPress: () => void;
-}) {
-  return (
-    <Press label={`${title}, ${sub}`} onPress={onPress} style={[styles.card, styles.inset, styles.row]}>
-      <View style={[styles.rowIcon, gold && { backgroundColor: color.gold }]}>
-        <Ionicons name={icon} size={18} color={gold ? color.goldInk : color.goldIcon} />
-      </View>
-      <View style={{ flex: 1 }}>
-        <T v="heading">{title}</T>
-        <T v="caption" muted>
-          {sub}
-        </T>
-      </View>
-      <Ionicons name="chevron-forward" size={18} color={color.textFaint} />
-    </Press>
   );
 }
 
@@ -655,108 +528,58 @@ function CoinStack({ count }: { count: number }) {
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: color.bg },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: space.sm,
-    paddingHorizontal: space.lg,
-    paddingTop: space.md,
-  },
-  balance: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 7,
-    height: 38,
-    paddingLeft: 10,
-    paddingRight: 14,
-    borderRadius: radius.pill,
-    backgroundColor: color.surface,
-  },
-  fade: { position: 'absolute', top: 0, left: 0, right: 0, height: space.md },
-  inset: { marginHorizontal: space.lg },
-  section: { paddingHorizontal: space.lg, gap: space.md },
+  card: CARD,
+  note: { paddingHorizontal: space.xxl, lineHeight: 18 },
 
-  card: { borderRadius: 22, overflow: 'hidden', backgroundColor: color.surface },
   action: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: space.md,
-    minHeight: 64,
+    paddingHorizontal: space.lg,
+  },
+  rule: { height: StyleSheet.hairlineWidth, marginLeft: space.lg, backgroundColor: color.borderStrong },
+
+  rail: { flexDirection: 'row', gap: GAP, paddingTop: 10, paddingHorizontal: space.lg - RING },
+  cranes: { gap: 0, paddingBottom: space.md },
+  shelf: { position: 'absolute', left: space.lg, top: 10 + RING },
+  cost: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+
+  starter: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.lg,
     paddingVertical: space.md,
     paddingHorizontal: space.lg,
-  },
-  capsule: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    minWidth: 76,
-    height: 38,
-    paddingHorizontal: space.lg,
-    borderRadius: radius.pill,
-  },
-  capsuleBig: { height: 46, paddingHorizontal: 22 },
-  railTitle: { paddingHorizontal: space.xxl },
-  rail: { paddingHorizontal: space.lg - RING, gap: TILE_GAP },
-  shelf: { position: 'absolute', left: space.lg, top: RING },
-  tile: { width: TILE_W + RING * 2, alignItems: 'center' },
-  tileRing: { padding: RING / 2, borderWidth: RING / 2, borderColor: 'transparent', borderRadius: TILE_R + RING },
-  tileArt: { width: TILE_W, height: TILE_H, borderRadius: TILE_R },
-  tagLine: { minHeight: 18, justifyContent: 'center' },
-  check: {
-    position: 'absolute',
-    top: 0,
-    right: 0,
-    width: 24,
-    height: 24,
-    borderRadius: 12,
-    borderWidth: 2,
-    borderColor: color.bg,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  cost: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  cranes: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 3,
-    paddingVertical: space.sm,
-    paddingLeft: space.lg,
-    paddingRight: space.sm,
-  },
-  swatchRing: {
-    width: 42,
-    height: 42,
-    borderRadius: 21,
-    borderWidth: 2.5,
-    borderColor: 'transparent',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  swatch: { width: 31, height: 31, borderRadius: 16, borderWidth: 1, borderColor: 'rgba(0,0,0,0.12)' },
-  swatchCoin: {
-    position: 'absolute',
-    right: 0,
-    bottom: 0,
-    padding: 1.5,
-    borderRadius: 9,
-    backgroundColor: color.surface,
   },
   proBody: { padding: space.lg, gap: space.lg },
   proTitle: { fontSize: 22, fontWeight: font.bold },
   proFoot: { flexDirection: 'row', alignItems: 'center', gap: space.md },
-  perk: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  row: { flexDirection: 'row', alignItems: 'center', gap: space.md, padding: space.md, paddingRight: space.lg },
-  rowIcon: {
-    width: 40,
-    height: 40,
-    borderRadius: 12,
+  proBtn: {
+    height: 46,
+    paddingHorizontal: 20,
+    borderRadius: radius.pill,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#FFF3D1',
+    backgroundColor: color.gold,
   },
+  perk: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   thumb: { borderRadius: 14, overflow: 'hidden' },
+  thumbTag: {
+    position: 'absolute',
+    right: -6,
+    bottom: -4,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    height: 24,
+    paddingLeft: 5,
+    paddingRight: 8,
+    borderRadius: 12,
+    backgroundColor: color.surface,
+    boxShadow: '0px 1px 4px rgba(0,0,0,0.18)',
+  },
+
+  packs: { paddingHorizontal: space.lg, gap: space.md },
   grid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: space.md },
   pack: {
     width: '48.4%',
@@ -764,7 +587,7 @@ const styles = StyleSheet.create({
     paddingTop: space.lg,
     paddingBottom: space.md,
     paddingHorizontal: space.md,
-    borderRadius: 22,
+    borderRadius: radius.card,
     backgroundColor: color.surface,
     gap: 2,
   },
@@ -776,19 +599,7 @@ const styles = StyleSheet.create({
     borderRadius: radius.pill,
     alignItems: 'center',
     justifyContent: 'center',
+    backgroundColor: color.accent,
   },
   packPriceText: { color: color.accentInk, fontWeight: font.bold, fontSize: 15 },
-  toast: {
-    position: 'absolute',
-    alignSelf: 'center',
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: space.sm,
-    paddingHorizontal: space.lg,
-    height: 46,
-    borderRadius: radius.pill,
-    backgroundColor: color.surface,
-    borderWidth: 1,
-    borderColor: color.borderStrong,
-  },
 });

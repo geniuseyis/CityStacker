@@ -11,12 +11,13 @@ import { useT } from '@/i18n';
 import { ThemePreview } from '@/render/ThemePreview';
 import { getTheme } from '@/render/themes';
 import { adsAvailable } from '@/services/ads';
-import { buy, manageSubscription, restorePurchases, useShop } from '@/services/purchases';
+import { buy, manageSubscription, useShop } from '@/services/purchases';
 import { PRO_GIFT } from '@/state/store';
 import { useIsPro, useProgress } from '@/state/store';
 import { IconButton, Press, T } from '@/ui/components';
 import { leave } from '@/ui/nav';
 import { color, font, radius, space } from '@/ui/tokens';
+import { useRestore } from '@/ui/useRestore';
 
 type IconName = ComponentProps<typeof Ionicons>['name'];
 const GOLD = color.gold;
@@ -64,10 +65,7 @@ function ProScreen() {
     }
   };
 
-  const restore = async () => {
-    const r = await restorePurchases();
-    Alert.alert(t('restore'), r.ok ? (r.restored ? t('thanks') : t('restoredNone')) : t('purchaseUnavailable'));
-  };
+  const restore = useRestore();
 
   const perks: { icon: IconName; title: string; sub: string }[] = [
     // oyunda reklam yokken "reklamsız" diye bir şey satılmaz

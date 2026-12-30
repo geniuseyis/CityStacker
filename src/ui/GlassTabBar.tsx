@@ -23,6 +23,7 @@ import { tapFeedback } from '@/services/feedback';
 import { hasClaimable, useProgress } from '@/state/store';
 import { Press, T } from './components';
 import { color, font } from './tokens';
+import { useToday } from './useToday';
 
 type IconName = ComponentProps<typeof Ionicons>['name'];
 type Item = { label: string; icon: IconName | 'house'; active: IconName; dot?: boolean };
@@ -55,6 +56,7 @@ export function GlassTabBar({ state, navigateToTab }: BottomTabBarProps) {
   const t = useT();
   const insets = useSafeAreaInsets();
   const calm = useReducedMotion();
+  useToday(); // gece yarısı geçince kırmızı nokta da yeni güne baksın
   const claimable = hasClaimable(useProgress());
   const items: Item[] = [
     { label: t('home'), icon: 'house', active: 'home' },

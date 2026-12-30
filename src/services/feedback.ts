@@ -10,7 +10,13 @@ export function tapFeedback() {
   if (getSettings().haptics) swallow(Haptics.selectionAsync());
 }
 
-// mağazadan yeni bir şey alınınca
+// vinç katı bıraktı
+export function dropFeedback() {
+  playSfx('drop');
+  if (getSettings().haptics) swallow(Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light));
+}
+
+// ödül toplanınca ya da mağazadan yeni bir şey alınınca
 export function rewardFeedback() {
   playSfx('perfect');
   if (getSettings().haptics) swallow(Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success));
@@ -21,8 +27,7 @@ export function gameFeedback(ev: GameEvent) {
   const h = getSettings().haptics;
   switch (ev.type) {
     case 'drop':
-      playSfx('drop');
-      if (h) swallow(Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light));
+      dropFeedback();
       break;
     case 'land':
       if (ev.grade === 'perfect') {

@@ -1,23 +1,30 @@
-import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
+import { Ionicons } from '@expo/vector-icons';
 import Constants from 'expo-constants';
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useMemo, useRef, useState } from 'react';
-import { StyleSheet, View, useWindowDimensions } from 'react-native';
-import Animated, { FadeIn, FadeInDown, useReducedMotion } from 'react-native-reanimated';
+import { Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
+import Animated, { FadeIn } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { createGame, type GameState } from '@/engine';
+import { WEATHER, createGame, drop, type GameEvent, type GameState } from '@/engine';
 import { useT } from '@/i18n';
 import { GameCanvas } from '@/render/GameCanvas';
+import { sceneFrame } from '@/render/scene';
+import { THEMES } from '@/render/themes';
+import { dropFeedback, gameFeedback, tapFeedback } from '@/services/feedback';
 import { useShop } from '@/services/purchases';
-import { dailySeed, todayKey } from '@/state/daily';
+import { dailySeed } from '@/state/daily';
 import { useIsPro, useLook, useProgress, useSettings } from '@/state/store';
-import { Button, Pill, Press, T } from '@/ui/components';
+import { Balance } from '@/ui/Balance';
+import { Button, Press, Segmented, T } from '@/ui/components';
 import { FocusBar } from '@/ui/FocusBar';
 import { useBarSpace } from '@/ui/GlassTabBar';
-import { color, font, radius, space } from '@/ui/tokens';
-import { WEATHER_ICON } from '@/ui/weather';
+import { color, font, space } from '@/ui/tokens';
+import { useCalm } from '@/ui/useCalm';
+import { useToday } from '@/ui/useToday';
 
 type Mode = 'endless' | 'daily' | 'ghost';
+
+const SHEET_R = 28;
 
 export default function Home() {
   const t = useT();
@@ -28,197 +35,253 @@ export default function Home() {
   const pro = useIsPro();
   const shop = useShop();
   const { theme, skin, crane } = useLook();
-  const systemCalm = useReducedMotion();
-  const game = useRef<GameState>(createGame(20261106, 'normal', { weather: 'clear' }));
+  const calm = useCalm();
+  const today = useToday();
   const [mode, setMode] = useState<Mode>('endless');
-  const [focused, setFocused] = useState(true);
-  // sahne panelin üst kenarına oturur, aralarında boş zemin kalmaz
-  const { height } = useWindowDimensions();
-  const [sheet, setSheet] = useState(height * 0.43);
+  const { width, height, fontScale } = useWindowDimensions();
 
-  // oyun ekranındayken vitrin animasyonu dursun
+  // oyun ekranındayken vitrin dursun; Oyna'nın bıraktığı kat inene kadar bekler
+  const [focused, setFocused] = useState(true);
+  const rest = useRef<ReturnType<typeof setTimeout>>(undefined);
   useFocusEffect(
     useCallback(() => {
+      clearTimeout(rest.current);
       setFocused(true);
-      return () => setFocused(false);
+      return () => {
+        rest.current = setTimeout(() => setFocused(false), 450);
+      };
     }, [])
   );
 
-  const today = todayKey();
-  const dailyWeather = useMemo(() => createGame(dailySeed(today), 'normal').weather, [today]);
-  const dailyBest = progress.daily?.date === today ? progress.daily.best : 0;
-  const best = progress.best[settings.difficulty];
-  const ghost = progress.ghosts[settings.difficulty];
+  // Seçilen türün şantiyesi: Günün Kulesi bugünün gerçek kulesi ve havasıdır,
+  // hayalette rekor kule saydam olarak yanda yükselir.
+  const game = useRef<GameState>(createGame(1, 'normal', { weather: 'clear' }));
+  const site = useCallback(
+    () =>
+      mode === 'daily'
+        ? createGame(dailySeed(today), 'normal')
+        : createGame((Math.random() * 1e9) | 0, 'normal', { weather: 'clear' }),
+    [mode, today]
+  );
+  const weather = useMemo(() => createGame(dailySeed(today), 'normal').weather, [today]);
+  const ghost = progress.ghosts[settings.difficulty] ?? null;
+
+  // sahneye dokununca vinç katı gerçekten bırakır
+  const mine = useRef(false);
+  const letGo = () => {
+    if (!drop(game.current)) return;
+    mine.current = true;
+    dropFeedback();
+  };
+  const onEvents = (evs: GameEvent[]) => {
+    for (const ev of evs) {
+      if (!mine.current || (ev.type !== 'land' && ev.type !== 'miss')) continue;
+      mine.current = false;
+      gameFeedback(ev);
+    }
+  };
+
+  // sahne panelin üst kenarına oturur, isim vinç kirişinin üstünde durur
+  const [sheet, setSheet] = useState(height * 0.36);
+  const [base, setBase] = useState<number | null>(null); // yazının üstünden taban çizgisine
+  const fit = (height - sheet + SHEET_R) / height;
+  const nameSize = height < 700 ? 32 : width < 430 ? 40 : 44;
+  const clear = insets.top + 62 + Math.round(nameSize * 0.705); // harfler köşe düğmelerine değmez
+  const { jib } = sceneFrame(width, height * fit, 0, clear);
+
   const fmt = (n: number) => n.toLocaleString(t.locale);
-  const name = Constants.expoConfig?.name ?? 'CityStacker';
-  const canPlay = mode !== 'ghost' || !!ghost;
+  const newcomer = progress.games === 0;
+  const bonus = WEATHER[weather].score;
+  const nextSky = pro ? undefined : THEMES.find((th) => th.unlockFloors > progress.bestFloors);
+  const todayBest = progress.daily?.date === today ? progress.daily.best : 0;
+  const best = progress.best[settings.difficulty];
+  const locked = mode === 'ghost' && !ghost;
+
+  const info: { title: string; sub: string; mark?: string; unit?: string } = {
+    endless: {
+      title: newcomer ? t('tutorial2') : t('levelNamed', { name: t(settings.difficulty) }),
+      sub: newcomer
+        ? t('firstHint')
+        : nextSky
+          ? t('nextSky', { n: nextSky.unlockFloors, sky: t(`theme.${nextSky.key}` as 'theme.dusk') })
+          : best
+            ? t('bestHere', { n: fmt(best) })
+            : t('endlessHint'),
+      mark: progress.bestFloors ? t.floors(progress.bestFloors) : undefined,
+      unit: t('tallest'),
+    },
+    daily: {
+      title: [t(`today.${weather}` as 'today.clear'), bonus > 1 && t('weatherBonus', { n: fmt(bonus) })]
+        .filter(Boolean)
+        .join(', '),
+      sub: t('dailyHint'),
+      mark: todayBest ? fmt(todayBest) : undefined,
+      unit: t('todayScore'),
+    },
+    ghost: ghost
+      ? { title: t('ghostRace', { n: fmt(ghost.floors) }), sub: t('ghostHint') }
+      : { title: t(newcomer ? 'ghostLocked' : 'ghostLockedLevel'), sub: t('ghostLockedHint') },
+  }[mode];
+  // zorluk buradan görünür, dokununca ayarlardan değişir
+  const adjustable = mode === 'endless' && !newcomer;
+
+  const play = () => {
+    drop(game.current);
+    router.push({ pathname: '/play', params: { mode: locked ? 'endless' : mode } });
+  };
 
   return (
     <View style={styles.root}>
       <FocusBar style="light" />
-      {/* vitrin sahnesi ekranın üst kısmına sığar, alt panel kuleyi örtmez */}
       <GameCanvas
         game={game}
         theme={theme}
         skin={skin}
         crane={crane}
         demo
+        site={site}
         paused={!focused}
-        reducedMotion={settings.reducedMotion || systemCalm}
-        fit={(height - sheet + 28) / height}
-        fitTop={insets.top + 36}
+        reducedMotion={calm}
+        ghost={mode === 'ghost' ? ghost : null}
+        fit={fit}
+        clear={clear}
+        onEvents={onEvents}
       />
+      <Pressable accessible={false} onPressIn={letGo} style={[styles.stage, { bottom: sheet }]} />
 
-      <View style={[styles.top, { paddingTop: insets.top + space.sm }]}>
-        <Press label={`${fmt(progress.tokens)} ${t('tokens')}`} hitSlop={6} onPress={() => router.push('/shop')}>
-          <Pill coin text={fmt(progress.tokens)} plus={shop.packs.length > 0} />
-        </Press>
-        {pro ? (
-          <View style={styles.proBadge} accessibilityLabel={t('proActive')}>
-            <Ionicons name="diamond" size={12} color={color.goldInk} />
-            <T v="caption" style={{ color: color.goldInk, fontWeight: font.black }}>
-              PRO
-            </T>
-          </View>
-        ) : shop.plans.length > 0 ? (
-          <Press label={t('pro')} hitSlop={6} onPress={() => router.push('/pro')} style={styles.proBtn}>
-            <Ionicons name="diamond" size={16} color={color.gold} />
-            <T v="caption" style={{ color: color.gold, fontWeight: font.black }}>
-              PRO
+      <T
+        accessibilityRole="header"
+        allowFontScaling={false}
+        numberOfLines={1}
+        pointerEvents="none"
+        onTextLayout={(e) => {
+          const line = e.nativeEvent.lines[0];
+          if (line) setBase(line.y + line.ascender);
+        }}
+        style={[
+          styles.name,
+          {
+            top: jib - 1 - (base ?? 0),
+            opacity: base === null ? 0 : 1,
+            fontSize: nameSize,
+            textShadowColor: theme.skyHigh[0],
+          },
+        ]}
+      >
+        {Constants.expoConfig?.name ?? 'CityStacker'}
+      </T>
+
+      <View style={[styles.top, { top: insets.top + space.md }]} pointerEvents="box-none">
+        {pro || shop.plans.length > 0 ? (
+          <Press
+            label={pro ? t('proActive') : t('pro')}
+            hitSlop={6}
+            onPress={() => router.push('/pro')}
+            style={[styles.pro, pro && { backgroundColor: color.gold }]}
+          >
+            <Ionicons name="diamond" size={15} color={pro ? color.goldInk : color.goldIcon} />
+            <T v="label" style={{ color: pro ? color.goldInk : color.goldText, fontWeight: font.bold }}>
+              Pro
             </T>
           </Press>
-        ) : null}
+        ) : (
+          <View />
+        )}
+        <Balance onPress={() => router.push('/shop')} plus={shop.packs.length > 0} />
       </View>
 
-      <View
-        style={[styles.bottom, { paddingBottom: barSpace }]}
-        onLayout={(e) => setSheet(e.nativeEvent.layout.height)}
-      >
-        <Animated.View entering={FadeIn.duration(600)}>
-          <T v="display" accessibilityRole="header">
-            {name}
-          </T>
-          <T v="body" muted>
-            {t('best')} {fmt(best)}
-          </T>
+      <View style={[styles.sheet, { paddingBottom: barSpace }]} onLayout={(e) => setSheet(e.nativeEvent.layout.height)}>
+        <Segmented<Mode>
+          value={mode}
+          onChange={setMode}
+          options={[
+            { key: 'endless', label: t('endless') },
+            { key: 'daily', label: t('daily') },
+            { key: 'ghost', label: t('ghost') },
+          ]}
+        />
+        {/* yüksekliği sabit: tür değişince üstteki sahne yeniden ölçeklenmesin */}
+        <Animated.View key={mode} entering={FadeIn.duration(180)}>
+          <Pressable
+            disabled={!adjustable}
+            accessible
+            accessibilityRole={adjustable ? 'button' : undefined}
+            accessibilityLabel={[info.title, info.sub, info.mark && `${info.mark}, ${info.unit}`]
+              .filter(Boolean)
+              .join('. ')}
+            accessibilityHint={adjustable ? t('changeLevel') : undefined}
+            onPress={() => {
+              tapFeedback();
+              router.push('/settings');
+            }}
+            hitSlop={6}
+            style={({ pressed }) => [
+              styles.info,
+              { height: Math.round(48 * Math.max(1, Math.min(1.3, fontScale))) },
+              pressed && { opacity: 0.6 },
+            ]}
+          >
+            <View style={styles.line}>
+              <View style={styles.title}>
+                <T v="heading" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={{ flexShrink: 1 }}>
+                  {info.title}
+                </T>
+                {adjustable && <Ionicons name="chevron-forward" size={14} color={color.textFaint} />}
+              </View>
+              {info.mark && <T v="number">{info.mark}</T>}
+            </View>
+            <View style={styles.line}>
+              <T v="caption" muted numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={{ flex: 1 }}>
+                {info.sub}
+              </T>
+              {info.mark && (
+                <T v="caption" muted numberOfLines={1}>
+                  {info.unit}
+                </T>
+              )}
+            </View>
+          </Pressable>
         </Animated.View>
-
-        <Animated.View entering={FadeInDown.delay(120).duration(500)} style={styles.modes}>
-          <ModeCard
-            active={mode === 'endless'}
-            icon={<Ionicons name="infinite" size={18} color={mode === 'endless' ? color.accentInk : color.text} />}
-            title={t('endless')}
-            sub={`${t(settings.difficulty)} · ${t.floors(progress.bestFloors)}`}
-            onPress={() => setMode('endless')}
-            accent={theme.accent}
-          />
-          <ModeCard
-            active={mode === 'daily'}
-            icon={
-              <MaterialCommunityIcons
-                name={WEATHER_ICON[dailyWeather]}
-                size={18}
-                color={mode === 'daily' ? color.accentInk : color.text}
-              />
-            }
-            title={t('daily')}
-            sub={dailyBest ? `${t('today')} · ${fmt(dailyBest)}` : t(`weather.${dailyWeather}` as 'weather.clear')}
-            onPress={() => setMode('daily')}
-            accent={theme.accent}
-          />
-          <ModeCard
-            active={mode === 'ghost'}
-            icon={
-              <MaterialCommunityIcons name="ghost" size={18} color={mode === 'ghost' ? color.accentInk : color.text} />
-            }
-            title={t('ghost')}
-            sub={ghost ? t.floors(ghost.floors) : t('ghostLocked')}
-            onPress={() => setMode('ghost')}
-            accent={theme.accent}
-            dim={!ghost}
-          />
-        </Animated.View>
-
-        <Animated.View entering={FadeInDown.delay(200).duration(500)}>
-          <Button
-            title={t('play')}
-            icon="play"
-            disabled={!canPlay}
-            onPress={() => router.push({ pathname: '/play', params: { mode } })}
-            style={{ backgroundColor: theme.accent }}
-          />
-        </Animated.View>
+        <Button title={t(locked ? 'ghostUnlock' : 'play')} icon="play" onPress={play} />
       </View>
     </View>
   );
 }
 
-function ModeCard({
-  active,
-  icon,
-  title,
-  sub,
-  onPress,
-  accent,
-  dim,
-}: {
-  active: boolean;
-  icon: React.ReactNode;
-  title: string;
-  sub: string;
-  onPress: () => void;
-  accent: string;
-  dim?: boolean;
-}) {
-  return (
-    <Press
-      onPress={onPress}
-      label={`${title}, ${sub}`}
-      selected={active}
-      style={[styles.mode, active && { borderColor: accent }, dim && !active && { opacity: 0.6 }]}
-    >
-      <View style={[styles.modeIcon, active && { backgroundColor: accent }]}>{icon}</View>
-      <T v="heading" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={{ fontSize: 15 }}>
-        {title}
-      </T>
-      <T v="caption" muted numberOfLines={2} style={{ fontSize: 11, lineHeight: 15 }}>
-        {sub}
-      </T>
-    </Press>
-  );
-}
-
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: color.bg },
-  proBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    paddingHorizontal: 12,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: color.floating,
-  },
-  proBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    paddingHorizontal: 10,
-    height: 28,
-    alignSelf: 'center',
-    borderRadius: 14,
-    backgroundColor: color.gold,
+  stage: { position: 'absolute', top: 0, left: 0, right: 0 },
+  // harfler katlarla aynı yöne doğru derinleşir
+  name: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    textAlign: 'center',
+    fontWeight: font.black,
+    letterSpacing: -0.5,
+    lineHeight: undefined,
+    color: color.onScene,
+    textShadowOffset: { width: 2.5, height: -1.5 },
+    textShadowRadius: 1,
   },
   top: {
     position: 'absolute',
     left: 0,
     right: 0,
-    paddingHorizontal: space.lg,
     flexDirection: 'row',
     justifyContent: 'space-between',
-    alignItems: 'center',
+    paddingHorizontal: space.lg,
   },
-  bottom: {
+  pro: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    height: 38,
+    paddingHorizontal: 13,
+    borderRadius: 19,
+    backgroundColor: color.surface,
+  },
+  sheet: {
     position: 'absolute',
     left: 0,
     right: 0,
@@ -227,28 +290,10 @@ const styles = StyleSheet.create({
     paddingTop: space.lg,
     gap: space.md,
     backgroundColor: color.bg,
-    borderTopLeftRadius: 28,
-    borderTopRightRadius: 28,
+    borderTopLeftRadius: SHEET_R,
+    borderTopRightRadius: SHEET_R,
   },
-  modes: { flexDirection: 'row', gap: space.sm },
-  mode: {
-    flex: 1,
-    padding: space.md,
-    paddingRight: space.sm,
-    gap: 2,
-    borderRadius: radius.lg,
-    backgroundColor: color.surface,
-    borderWidth: 2,
-    borderColor: color.surface,
-    minHeight: 104,
-  },
-  modeIcon: {
-    width: 32,
-    height: 32,
-    borderRadius: 10,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: color.surfaceStrong,
-    marginBottom: 6,
-  },
+  info: { justifyContent: 'center', gap: 2, paddingHorizontal: space.sm },
+  line: { flexDirection: 'row', alignItems: 'baseline', gap: space.sm },
+  title: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 3 },
 });

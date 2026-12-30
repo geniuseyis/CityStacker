@@ -366,7 +366,6 @@ export default function Play() {
           reducedMotion={calm}
           guide={!daily && (settings.guide || showTutorial)}
           demo={shotMode}
-          loop={false}
           clear={insets.top + space.sm + HUD_H}
           finaleY={over?.stage === 'results' && panelTop !== null ? panelTop - space.lg : null}
           ghost={ghost}
@@ -403,7 +402,7 @@ export default function Play() {
               <View style={styles.hudWeather}>
                 <MaterialCommunityIcons name={WEATHER_ICON[s.weather]} size={14} color={color.onScene} />
                 <T v="caption" style={[styles.hudText, { fontWeight: font.semibold }]}>
-                  ×{mult}
+                  ×{fmt(mult)}
                 </T>
               </View>
             )}
@@ -439,7 +438,7 @@ export default function Play() {
             {t(`weather.${s.weather}` as 'weather.clear')}
           </T>
           <T v="caption" style={{ color: color.accent, fontWeight: font.bold }}>
-            {t('weatherBonus', { n: mult })}
+            {t('weatherBonus', { n: fmt(mult) })}
           </T>
         </Animated.View>
       )}
@@ -487,35 +486,27 @@ export default function Play() {
                 icon={settings.sound ? 'volume-high' : 'volume-mute'}
                 label={t('sound')}
                 on={settings.sound}
-                accent={theme.accent}
                 onPress={() => updateSettings({ sound: !settings.sound })}
               />
               <QuickToggle
                 icon="musical-notes"
                 label={t('music')}
                 on={settings.music}
-                accent={theme.accent}
                 onPress={() => updateSettings({ music: !settings.music })}
               />
               <QuickToggle
                 icon="pulse"
                 label={t('haptics')}
                 on={settings.haptics}
-                accent={theme.accent}
                 onPress={() => updateSettings({ haptics: !settings.haptics })}
               />
             </View>
-            <Button
-              title={t('resume')}
-              icon="play"
-              onPress={() => setPaused(false)}
-              style={{ backgroundColor: theme.accent }}
-            />
+            <Button title={t('resume')} icon="play" onPress={() => setPaused(false)} />
             <Button
               title={t('settings')}
               kind="secondary"
               icon="settings-outline"
-              onPress={() => router.push('/settings')}
+              onPress={() => router.push({ pathname: '/settings', params: { run: '1' } })}
             />
             <View style={{ flexDirection: 'row', gap: space.sm }}>
               <Button title={t('home')} kind="secondary" icon="home-outline" onPress={exit} style={{ flex: 1 }} />
@@ -550,7 +541,6 @@ export default function Play() {
             free={pro && !freeUsed.current}
             ad={rewardedReady() && !adUsed.current}
             shop={sellsTokens}
-            accent={theme.accent}
             active={focused && awake}
             onBuy={() => doContinue('token')}
             onFree={() => doContinue('free')}
@@ -573,7 +563,7 @@ export default function Play() {
             style={{ width: '100%' }}
           >
             <Panel style={styles.sheet}>
-              <T v="label" style={{ textAlign: 'center', color: theme.accent }}>
+              <T v="label" style={{ textAlign: 'center', color: color.accent }}>
                 {t(`reason.${over.reason}` as 'reason.miss')}
               </T>
               <View style={{ alignItems: 'center' }}>
@@ -632,7 +622,7 @@ export default function Play() {
                   title={t('playAgain')}
                   icon="reload"
                   onPress={onResults(restart)}
-                  style={{ flex: 1, backgroundColor: theme.accent, paddingHorizontal: space.md }}
+                  style={{ flex: 1, paddingHorizontal: space.md }}
                 />
               </View>
             </Panel>
@@ -647,13 +637,11 @@ function QuickToggle({
   icon,
   label,
   on,
-  accent,
   onPress,
 }: {
   icon: React.ComponentProps<typeof Ionicons>['name'];
   label: string;
   on: boolean;
-  accent: string;
   onPress: () => void;
 }) {
   return (
@@ -667,8 +655,8 @@ function QuickToggle({
       }}
       style={{ alignItems: 'center', gap: 6, flex: 1 }}
     >
-      <View style={[styles.quickBtn, on && { backgroundColor: accent + '26', borderColor: accent }]}>
-        <Ionicons name={icon} size={22} color={on ? accent : color.textFaint} />
+      <View style={[styles.quickBtn, on && { backgroundColor: color.accent + '26', borderColor: color.accent }]}>
+        <Ionicons name={icon} size={22} color={on ? color.accent : color.textFaint} />
       </View>
       <T v="caption" faint={!on} numberOfLines={1}>
         {label}
@@ -862,7 +850,7 @@ const styles = StyleSheet.create({
   square: {
     height: 54,
     minWidth: 54,
-    borderRadius: radius.lg,
+    borderRadius: 27,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: color.surfaceStrong,
